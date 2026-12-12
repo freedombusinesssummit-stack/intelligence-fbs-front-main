@@ -124,26 +124,27 @@ export default function PlaybooksPage() {
 	const libraryPlaybooks = [...playbooks, ...addedPlaybooks];
 
 	return (
-		<div className='min-h-screen min-w-0 bg-white px-4 py-8 text-sm text-gray-700 sm:px-6 lg:px-10'>
-			<div className='@container max-w-[850px]'>
-				<header className='max-w-[660px]'>
-					<h1 className='mb-3 text-[30px] leading-[1.15] font-bold tracking-tight text-[#0e1012]'>Playbooks</h1>
-					<p className='text-[15px] leading-relaxed text-gray-700'>
+		<div className='min-h-screen bg-white'>
+			<div className='@container mx-auto max-w-4xl px-6 py-8 text-sm text-gray-700'>
+				<header className='mb-8 max-w-2xl'>
+					<p className='mb-2 text-xs font-black tracking-widest text-[#5a9e00] uppercase'>Resources</p>
+					<h1 className='mb-3 text-2xl font-black text-gray-900'>Playbooks</h1>
+					<p className='text-sm leading-relaxed text-gray-600'>
 						Practical guides for turning FBS leads into signed advisory clients, with follow-up sequences,
 						segmentation logic, and acquisition strategies.{' '}
-						<strong className='font-semibold text-[#0e1012]'>Open each PDF in Google Drive to read, download, or share it with your team.</strong>
+						<strong>Open each PDF in Google Drive to read, download, or share it with your team.</strong>
 					</p>
 				</header>
 
-				<div className='mt-7 mb-[18px] flex items-center gap-3 border-b border-gray-200 pb-3'>
-					<p className='text-[11px] font-bold tracking-widest text-gray-600 uppercase'>Available now</p>
-					<span className='rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-semibold text-gray-700'>
+				<div className='mb-4 flex items-center gap-3 border-b border-gray-200 pb-3'>
+					<p className='text-[10px] font-black tracking-widest text-gray-600 uppercase'>Available now</p>
+					<span className='rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-xs font-bold text-gray-700'>
 						{libraryPlaybooks.length} playbooks
 					</span>
 				</div>
 				{error && <p role='alert' className='mb-4 text-sm text-red-800'>{error}</p>}
 
-				<div className='grid gap-5 @min-[520px]:grid-cols-2 @min-[760px]:grid-cols-3'>
+				<div className='grid gap-4 @min-[520px]:grid-cols-2 @min-[760px]:grid-cols-3'>
 					{libraryPlaybooks.map(playbook => (
 						<article key={playbook.file} className='flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-gray-200 bg-white shadow-sm'>
 							<div aria-hidden='true' className={`flex aspect-video min-h-32 flex-col justify-between gap-5 border-t-[3px] border-b border-b-gray-200 px-3.5 py-3 ${covers[playbook.theme]}`}>
@@ -151,12 +152,12 @@ export default function PlaybooksPage() {
 									Playbook · {playbook.topic}
 								</p>
 								<div className='flex items-end justify-between gap-3'>
-									<p className='max-w-[13em] text-[15px] leading-tight font-bold tracking-tight text-[#0e1012]'>{playbook.title}</p>
+									<p className='max-w-[13em] text-sm leading-tight font-bold text-gray-900'>{playbook.title}</p>
 									<span className='grid size-5 shrink-0 place-items-center rounded-md bg-[#0e1012] text-[8px] font-bold text-lime-300'>FI</span>
 								</div>
 							</div>
 
-							<div className='flex flex-1 flex-col p-4'>
+							<div className='flex flex-1 flex-col p-5'>
 								{playbook.tags.length > 0 && (
 									<ul className='mb-2 flex flex-wrap gap-1.5' aria-label='Topics'>
 										{playbook.tags.map(tag => (
@@ -167,8 +168,8 @@ export default function PlaybooksPage() {
 										))}
 									</ul>
 								)}
-								<h2 className='mb-1.5 text-[15px] leading-snug font-bold tracking-tight text-[#0e1012]'>{playbook.title}</h2>
-								{playbook.description && <p className='mb-4 text-[13px] leading-normal text-gray-700'>{playbook.description}</p>}
+								<h2 className='mb-2 text-sm font-bold text-gray-800'>{playbook.title}</h2>
+								{playbook.description && <p className='mb-3 text-xs leading-relaxed text-gray-600'>{playbook.description}</p>}
 
 								<div className='mt-auto border-t border-gray-200 pt-3'>
 									<p className='text-xs text-gray-600'>PDF{playbook.driveUrl && ' · Google Drive'}</p>
