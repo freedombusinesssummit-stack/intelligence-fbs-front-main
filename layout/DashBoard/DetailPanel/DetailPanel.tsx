@@ -1,16 +1,14 @@
 'use client';
 
+import { formatJurisdiction, formatProgramme, getLeadJurisdictions } from '@/lib/leadFilters';
 import React from 'react';
 import {
-	getCountryCode,
 	getNationalityCode,
 	Lead,
 } from '../LeadsTable/LeadsTable';
 import {
 	CheckSquare,
 	Flame,
-	Phone,
-	PhoneCall,
 	Snowflake,
 	Thermometer,
 } from 'lucide-react';
@@ -211,13 +209,17 @@ const DetailPanel: React.FC<Props> = ({ lead, onClose }) => {
 					Profile
 				</div>
 
-				{/* PROFILE */}
-				<div className='flex gap-2 justify-between mb-2'>
-					<div className='text-xs text-gray-500 mb-1'>Residency</div>
-					<div className='text-xs text-gray-800 font-bold text-right'>
-						{lead.program}
+				{[
+					['Jurisdiction', getLeadJurisdictions(lead).map(formatJurisdiction).join(', ')],
+					['Programme', lead.programme !== '—' ? formatProgramme(lead.programme) : ''],
+					['Residency preference', lead.residency.map(formatProgramme).join(', ')],
+					['Residency status', lead.residencyStatus],
+				].filter(([, value]) => value).map(([label, value]) => (
+					<div key={label} className='flex justify-between gap-2 mb-2'>
+						<div className='text-xs text-gray-500'>{label}</div>
+						<div className='text-xs font-bold text-gray-800 text-right'>{value}</div>
 					</div>
-				</div>
+				))}
 
 				{/* PROFILE */}
 				<div className='flex gap-2 justify-between mb-2'>

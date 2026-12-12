@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useUserStore } from '@/store/useUserStore';
 import { useLeadStore } from '@/store/leadStore';
 import { supabase } from '@/lib/supabaseClient';
+import { usePartnerLeads } from '@/hooks/usePartnerLeads';
+import { FORM_NAMES } from '@/lib/formNames';
 
 const LS_KEY = 'ob_state_v1';
 
@@ -14,6 +16,10 @@ const inp =
 export default function DashboardPage() {
 	const { user, profile, forms, fetchUser } = useUserStore();
 	const leads = useLeadStore(s => s.leads);
+	const lastUpdated = useLeadStore(s => s.lastUpdated);
+	const loadError = useLeadStore(s => s.loadError);
+	const formNames = useLeadStore(s => s.formNames);
+	const loadingLeads = usePartnerLeads() || (!lastUpdated && !loadError);
 
 	const [newFormId, setNewFormId] = useState('');
 	const [integrationsLoading, setIntegrationsLoading] = useState(false);
@@ -23,9 +29,6 @@ export default function DashboardPage() {
 	const [integrationsAdded, setIntegrationsAdded] = useState(false);
 	const [tutorialOpen, setTutorialOpen] = useState(true);
 
-	useEffect(() => {
-		fetchUser();
-	}, [fetchUser]);
 
 	const completedOb = useMemo(() => {
 		if (!user?.id) return new Set<string>();
@@ -64,7 +67,7 @@ export default function DashboardPage() {
 	];
 	const obDone = obSteps.filter(s => s.done).length;
 
-	const now = Date.now();
+	const now = lastUpdated ?? 0;
 	const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
 	const fortyEightHAgo = now - 48 * 60 * 60 * 1000;
 
@@ -252,12 +255,12 @@ export default function DashboardPage() {
 								{s.label}
 							</p>
 							<p className='text-3xl font-extrabold text-gray-900 leading-none mb-1'>
-								{s.value}
+								{loadingLeads || (loadError && !lastUpdated) ? '—' : s.value}
 							</p>
 							<p
 								className={`text-[11px] font-medium ${s.green ? 'text-green-600' : 'text-gray-400'}`}
 							>
-								{s.sub}
+								{loadingLeads ? 'Loading leads…' : (loadError && !lastUpdated) ? 'Leads unavailable' : s.sub}
 							</p>
 						</div>
 					))}
@@ -324,7 +327,7 @@ export default function DashboardPage() {
 									{
 										step: '01',
 										title: 'Connect your form',
-										desc: 'Add your Typeform ID in the integration panel below. Leads will appear in your feed automatically.',
+										desc: 'Connect the Tally form ID provided by your FBS account manager to see its leads.',
 										href: null,
 									},
 									{
@@ -389,20 +392,14 @@ export default function DashboardPage() {
 										key={f.form_id}
 										className='rounded-lg border border-[#E5E5E5] bg-gray-50 px-3 py-2.5 flex items-center justify-between'
 									>
-										<code className='text-[11px] text-gray-500 break-all'>
-											GET /api/leads/form/
-											<span className='text-gray-900 font-semibold'>
-												{f.form_id}
-											</span>
-											{f.utm_content ? (
-												<>
-													<span>?utm_content=</span>
-													<span className='text-gray-900 font-semibold'>
-														{f.utm_content}
-													</span>
-												</>
-											) : null}
-										</code>
+										<div className='min-w-0'>
+											<p className='text-xs font-semibold text-gray-900'>
+												{FORM_NAMES[f.form_id] ?? formNames[f.form_id] ?? `Tally form ${f.form_id}`}
+											</p>
+											<p className='mt-0.5 text-xs text-gray-600'>
+												{f.utm_content ? `Campaign: ${f.utm_content}` : 'Connected'}
+											</p>
+										</div>
 										<button
 											onClick={() => removeForm(f.form_id)}
 											className='text-xs text-red-400 hover:text-red-600 transition-colors cursor-pointer ml-4 shrink-0'
@@ -416,12 +413,13 @@ export default function DashboardPage() {
 
 						<div className='mt-auto space-y-3'>
 							<div>
-								<label className='text-[11px] font-bold uppercase tracking-wider text-gray-500 block mb-1.5'>
-									Form ID
+								<label htmlFor='dashboard-tally-form' className='text-[11px] font-bold uppercase tracking-wider text-gray-500 block mb-1.5'>
+									Tally form ID
 								</label>
 								<input
 									className={inp}
-									placeholder='e.g. xX4jrr'
+									id='dashboard-tally-form'
+									placeholder='Enter the ID from FBS'
 									value={newFormId}
 									onChange={e => setNewFormId(e.target.value)}
 									onKeyDown={e => e.key === 'Enter' && addForm()}

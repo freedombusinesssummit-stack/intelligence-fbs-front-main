@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useLeadStore } from '@/store/leadStore';
-import { applyFormExclude, uniqueSorted } from '@/lib/leadFilters';
+import { applyFormExclude, canonicalProgramme, formatProgramme, uniqueSorted } from '@/lib/leadFilters';
 import MultiSelectFilter from '@/components/MultiSelectFilter/MultiSelectFilter';
 import { Briefcase } from 'lucide-react';
 
@@ -13,8 +13,11 @@ export default function ProgrammeFilter() {
 	const setProgrammeFilter = useLeadStore(s => s.setProgrammeFilter);
 
 	const options = useMemo(
-		() => uniqueSorted(applyFormExclude(leads, formExclude).map(l => l.programme)),
-		[leads, formExclude],
+		() => uniqueSorted([
+			...(programmeFilter ?? []),
+			...applyFormExclude(leads, formExclude).map(lead => lead.programme),
+		].map(canonicalProgramme)),
+		[leads, formExclude, programmeFilter],
 	);
 
 	return (
@@ -22,7 +25,8 @@ export default function ProgrammeFilter() {
 			label='Programme'
 			icon={Briefcase}
 			options={options}
-			selected={programmeFilter}
+			labels={Object.fromEntries(options.map(name => [name, formatProgramme(name)]))}
+			selected={programmeFilter?.map(canonicalProgramme) ?? null}
 			onChange={setProgrammeFilter}
 		/>
 	);

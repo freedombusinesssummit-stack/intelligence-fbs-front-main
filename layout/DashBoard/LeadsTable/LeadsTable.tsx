@@ -10,7 +10,7 @@ import ReactCountryFlag from 'react-country-flag';
 import LeadStatusBadge from '@/components/LeadStatusBadge/LeadStatusBadge';
 import { COLUMN_DEFS } from '@/lib/columns';
 import type { ColumnId } from '@/lib/columns';
-import { getLeadPrograms, normalizeProgram } from '@/lib/leadFilters';
+import { formatJurisdiction, formatProgramme, getLeadJurisdictions } from '@/lib/leadFilters';
 
 /* ================= TIMELINE PARSER ================= */
 
@@ -44,6 +44,7 @@ export type Lead = {
 	programme: string;
 	incorporation: string[];
 	residency: string[];
+	residencyStatus?: string;
 	timeline: string;
 	status: 'Completed' | 'In Call' | 'Pending' | 'No Answer';
 	leadStatus: 'New' | 'Contacted';
@@ -319,9 +320,9 @@ function renderCell(col: ColumnId, lead: Lead) {
 			return lead.programme && lead.programme !== '—' ? (
 				<span
 					className='block text-[13px] leading-tight wrap-break-word'
-					title={lead.programme}
+					title={formatProgramme(lead.programme)}
 				>
-					{lead.programme}
+					{formatProgramme(lead.programme)}
 				</span>
 			) : (
 				<span className='text-gray-300'>—</span>
@@ -342,6 +343,10 @@ function renderCell(col: ColumnId, lead: Lead) {
 			) : (
 				<span className='text-gray-300'>—</span>
 			);
+		case 'jurisdiction':
+			return getLeadJurisdictions(lead).map(formatJurisdiction).join(', ') || '—';
+		case 'residencyStatus':
+			return lead.residencyStatus || '—';
 		case 'residency':
 			return lead.residency.length > 0 ? (
 				<div className='flex flex-col gap-0.5'>
@@ -349,9 +354,9 @@ function renderCell(col: ColumnId, lead: Lead) {
 						<span
 							key={i}
 							className='block text-[13px] leading-tight wrap-break-word'
-							title={p}
+							title={formatProgramme(p)}
 						>
-							{p}
+							{formatProgramme(p)}
 						</span>
 					))}
 				</div>
@@ -403,66 +408,14 @@ function renderCell(col: ColumnId, lead: Lead) {
 
 /* ================= COMPONENT ================= */
 
-const LeadsTable = () => {
-	const leads = useLeadStore(s => s.leads);
-	const filter = useLeadStore(s => s.filter);
+const LeadsTable = ({ leads }: Props) => {
 	const sortField = useLeadStore(s => s.sortField);
 	const sortOrder = useLeadStore(s => s.sortOrder);
-	const search = useLeadStore(s => s.search);
 	const visibleColumns = useLeadStore(s => s.visibleColumns);
-	const partnerFormIds = useLeadStore(s => s.partnerFormIds);
-	const programFilter = useLeadStore(s => s.programFilter);
-	const programmeFilter = useLeadStore(s => s.programmeFilter);
-	const incorporationFilter = useLeadStore(s => s.incorporationFilter);
-	const utmFilter = useLeadStore(s => s.utmFilter);
-	const formExclude = useLeadStore(s => s.formExclude);
+	const [openLead, setActiveLead] = useState<Lead | null>(null);
+	const activeLead = leads.find(lead => lead.id === openLead?.id) ?? null;
 
-	const [activeLead, setActiveLead] = useState<Lead | null>(null);
-
-	const partnerLeads =
-		partnerFormIds && partnerFormIds.length > 0
-			? leads.filter(
-					lead => lead.formId && partnerFormIds.includes(lead.formId),
-				)
-			: leads;
-
-	let filteredLeads =
-		filter === 'ALL'
-			? partnerLeads
-			: partnerLeads.filter(lead => lead.tier === filter);
-
-	if (programFilter && programFilter.length > 0) {
-		const normalizedFilter = programFilter.map(normalizeProgram);
-		filteredLeads = filteredLeads.filter(lead =>
-			getLeadPrograms(lead).some(p =>
-				normalizedFilter.includes(normalizeProgram(p)),
-			),
-		);
-	}
-
-	if (programmeFilter && programmeFilter.length > 0) {
-		const normalizedFilter = programmeFilter.map(normalizeProgram);
-		filteredLeads = filteredLeads.filter(lead =>
-			normalizedFilter.includes(normalizeProgram(lead.programme)),
-		);
-	}
-
-	if (incorporationFilter && incorporationFilter.length > 0) {
-		const normalizedFilter = incorporationFilter.map(normalizeProgram);
-		filteredLeads = filteredLeads.filter(lead =>
-			lead.incorporation.some(p =>
-				normalizedFilter.includes(normalizeProgram(p)),
-			),
-		);
-	}
-
-	if (utmFilter) {
-		filteredLeads = filteredLeads.filter(lead => lead.utm_source === utmFilter);
-	}
-
-	if (formExclude.length > 0) {
-		filteredLeads = filteredLeads.filter(lead => !(lead.formId && formExclude.includes(lead.formId)));
-	}
+	let filteredLeads = [...leads].reverse();
 
 	if (sortField && sortOrder !== 'default') {
 		filteredLeads = [...filteredLeads].sort((a, b) => {
@@ -482,78 +435,76 @@ const LeadsTable = () => {
 		});
 	}
 
-	if (search.trim()) {
-		const q = search.toLowerCase();
-		filteredLeads = filteredLeads.filter(lead =>
-			[lead.name, lead.country, lead.program, lead.status]
-				.join(' ')
-				.toLowerCase()
-				.includes(q),
-		);
-	}
-
-	const reversedLeads = [...filteredLeads].reverse();
-
 	const visibleDefs = COLUMN_DEFS.filter(c => visibleColumns.includes(c.id));
 	const gridTemplate = visibleDefs.map(c => c.width ?? '1fr').join(' ');
 
 	return (
-		<div className='relative h-full'>
-			<div className='flex-1 overflow-auto max-h-[calc(100vh-165px)]'>
-				{/* HEADER */}
-				<HeaderLeadTable />
+		<div className='relative min-h-0 min-w-0 flex-1'>
+			<div className='h-full overflow-auto'>
+				<div style={{ minWidth: Math.max(680, visibleDefs.length * 96) }}>
+					{/* HEADER */}
+					<HeaderLeadTable />
 
-				{/* EMPTY STATE */}
-				{reversedLeads.length === 0 && (
-					<div className='flex flex-col items-center justify-center h-64 text-gray-400 select-none'>
-						<svg
-							className='w-12 h-12 mb-3 text-gray-300'
-							fill='none'
-							stroke='currentColor'
-							viewBox='0 0 24 24'
+					{/* EMPTY STATE */}
+					{filteredLeads.length === 0 && (
+						<div className='flex flex-col items-center justify-center h-64 text-gray-400 select-none'>
+							<svg
+								className='w-12 h-12 mb-3 text-gray-300'
+								fill='none'
+								stroke='currentColor'
+								viewBox='0 0 24 24'
+							>
+								<path
+									strokeLinecap='round'
+									strokeLinejoin='round'
+									strokeWidth={1.5}
+									d='M9 12h6m-3-3v6M4 6h16M4 10h16M4 14h10M4 18h8'
+								/>
+							</svg>
+							<p className='text-base font-medium'>No leads found</p>
+							<p className='text-sm mt-1'>
+								Try adjusting your filters or search query
+							</p>
+						</div>
+					)}
+
+					{/* ROWS */}
+					{filteredLeads.map(lead => (
+						<div
+							key={lead.id}
+							onClick={() => setActiveLead(lead)}
+							role='button'
+							tabIndex={0}
+							onKeyDown={event => {
+								if (event.key === 'Enter' || event.key === ' ') {
+									event.preventDefault();
+									setActiveLead(lead);
+								}
+							}}
+							className={`grid items-start gap-x-2 px-4 py-3 border-b border-gray-300 text-sm cursor-pointer transition-colors border-l-3 ${
+								activeLead?.id === lead.id
+									? 'bg-gray-950/[0.04]'
+									: 'border-l-transparent hover:bg-gray-50'
+							}`}
+							style={{
+								gridTemplateColumns: gridTemplate,
+								...(activeLead?.id === lead.id
+									? { borderLeftColor: '#aaff45' }
+									: {}),
+							}}
 						>
-							<path
-								strokeLinecap='round'
-								strokeLinejoin='round'
-								strokeWidth={1.5}
-								d='M9 12h6m-3-3v6M4 6h16M4 10h16M4 14h10M4 18h8'
-							/>
-						</svg>
-						<p className='text-base font-medium'>No leads found</p>
-						<p className='text-sm mt-1'>
-							Try adjusting your filters or search query
-						</p>
-					</div>
-				)}
-
-				{/* ROWS */}
-				{reversedLeads.map(lead => (
-					<div
-						key={lead.id}
-						onClick={() => setActiveLead(lead)}
-						className={`grid items-start gap-x-2 px-4 py-3 border-b border-gray-300 text-sm cursor-pointer transition-colors border-l-3 ${
-							activeLead?.id === lead.id
-								? 'bg-gray-950/[0.04]'
-								: 'border-l-transparent hover:bg-gray-50'
-						}`}
-						style={{
-							gridTemplateColumns: gridTemplate,
-							...(activeLead?.id === lead.id
-								? { borderLeftColor: '#aaff45' }
-								: {}),
-						}}
-					>
-						{visibleDefs.map(col => (
-							<div key={col.id}>{renderCell(col.id, lead)}</div>
-						))}
-					</div>
-				))}
+							{visibleDefs.map(col => (
+								<div key={col.id}>{renderCell(col.id, lead)}</div>
+							))}
+						</div>
+					))}
+				</div>
 			</div>
 
 			{activeLead && (
 				<div
 					className='absolute top-[37px] right-0 z-20'
-					style={{ height: 'calc(100vh - 165px - 37px)' }}
+					style={{ height: 'calc(100% - 37px)' }}
 				>
 					<DetailPanel lead={activeLead} onClose={() => setActiveLead(null)} />
 				</div>

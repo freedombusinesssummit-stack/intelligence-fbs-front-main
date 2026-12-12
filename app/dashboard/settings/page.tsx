@@ -2,6 +2,7 @@
 
 import { useState, useEffect, startTransition } from 'react';
 import { useUserStore } from '@/store/useUserStore';
+import { FORM_NAMES } from '@/lib/formNames';
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -602,12 +603,10 @@ export default function SettingsPage() {
 								{forms.map(f => (
 									<div key={f.form_id} className='rounded-lg border border-[#E5E5E5] bg-gray-50 px-3 py-2.5'>
 										<div className='flex items-center justify-between'>
-											<code className='text-[11px] text-gray-500 break-all'>
-												GET /api/leads/form/<span className='text-gray-900 font-semibold'>{f.form_id}</span>
-												{f.utm_content ? (
-													<><span>?utm_content=</span><span className='text-gray-900 font-semibold'>{f.utm_content}</span></>
-												) : null}
-											</code>
+											<div className='min-w-0'>
+												<p className='text-xs font-semibold text-gray-900'>{FORM_NAMES[f.form_id] ?? `Tally form ${f.form_id}`}</p>
+												<p className='mt-0.5 text-xs text-gray-600'>{f.utm_content ? `Campaign: ${f.utm_content}` : 'Connected'}</p>
+											</div>
 											<button
 												onClick={() => removeForm(f.form_id)}
 												className='text-xs text-red-400 hover:text-red-600 transition-colors cursor-pointer ml-4 shrink-0'
@@ -620,10 +619,10 @@ export default function SettingsPage() {
 							</div>
 						)}
 
-						<F label='Form ID'>
+						<F label='Tally form ID'>
 							<input
 								className={inp}
-								placeholder='e.g. xX4jrr'
+								placeholder='Enter the ID from FBS'
 								value={newFormId}
 								onChange={e => setNewFormId(e.target.value)}
 								onKeyDown={e => e.key === 'Enter' && addForm()}

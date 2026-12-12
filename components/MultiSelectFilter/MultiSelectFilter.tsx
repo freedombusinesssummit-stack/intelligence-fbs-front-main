@@ -47,6 +47,9 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 	return (
 		<div ref={ref} className='relative'>
 			<button
+				type='button'
+				aria-label={selected.length ? `${label}: ${displayLabel}` : label}
+				aria-expanded={open}
 				onClick={() => setOpen(v => !v)}
 				className={`flex items-center gap-1.5 text-xs font-medium border rounded-md px-3 py-1.5 transition-colors ${
 					isActive
@@ -55,11 +58,12 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 				}`}
 			>
 				<Icon size={13} />
-				<span className='max-w-28 truncate'>{displayLabel}</span>
+				<span className={labels ? 'max-w-64 text-left leading-snug' : 'max-w-28 truncate'} title={displayLabel}>{displayLabel}</span>
 				{isActive ? (
 					<X
 						size={11}
 						className='ml-0.5 opacity-70 hover:opacity-100'
+						aria-hidden='true'
 						onClick={e => { e.stopPropagation(); onChange(null); }}
 					/>
 				) : (
@@ -68,7 +72,7 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 			</button>
 
 			{open && (
-				<div className='absolute right-0 top-full mt-1.5 w-64 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-1.5 overflow-hidden'>
+				<div className='fixed inset-x-4 bottom-4 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-64 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-1.5 overflow-hidden'>
 					<button
 						onClick={() => { onChange(null); setOpen(false); }}
 						className={`w-full text-left px-3 py-2 text-xs hover:bg-gray-50 transition-colors ${selected.length === 0 ? 'font-bold text-gray-900' : 'text-gray-500'}`}
@@ -82,6 +86,7 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 							return (
 								<button
 									key={opt}
+									aria-pressed={checked}
 									onClick={() => toggle(opt)}
 									className='w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-gray-50 transition-colors leading-snug text-left'
 								>

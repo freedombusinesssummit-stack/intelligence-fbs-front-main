@@ -1,6 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
+import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 
 type PartnerProfile = {
@@ -24,7 +25,7 @@ type PartnerProfile = {
 export type PartnerForm = { form_id: string; utm_content: string };
 
 type UserState = {
-	user: any;
+	user: User | null;
 	profile: PartnerProfile | null;
 	forms: PartnerForm[];
 	loading: boolean;
@@ -60,14 +61,19 @@ export const useUserStore = create<UserState>(set => ({
 			if (profileError) console.error(profileError);
 			if (formsError) console.error(formsError);
 
-			set({
+			const assignments = forms?.map((row: PartnerForm) => ({
+				form_id: row.form_id,
+				utm_content: row.utm_content ?? '',
+			})) ?? [];
+			const sameAssignments = (previous: PartnerForm[]) =>
+				previous.length === assignments.length && assignments.every((form, index) =>
+					form.form_id === previous[index].form_id && form.utm_content === previous[index].utm_content,
+				);
+			set(state => ({
 				user,
 				profile,
-				forms: forms?.map((r: { form_id: string; utm_content: string }) => ({
-					form_id: r.form_id,
-					utm_content: r.utm_content ?? '',
-				})) ?? [],
-			});
+				forms: sameAssignments(state.forms) ? state.forms : assignments,
+			}));
 		} catch (e) {
 			console.error(e);
 		} finally {

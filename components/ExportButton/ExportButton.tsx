@@ -5,8 +5,9 @@ import { useLeadStore } from '@/store/leadStore';
 import { getLeadPrograms, normalizeProgram } from '@/lib/leadFilters';
 import { useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
+import type { Lead } from '@/layout/DashBoard/LeadsTable/LeadsTable';
 
-export default function ExportButton() {
+export default function ExportButton({ visibleLeads }: { visibleLeads?: Lead[] }) {
 	const leads              = useLeadStore(s => s.leads);
 	const filter             = useLeadStore(s => s.filter);
 	const partnerFormIds     = useLeadStore(s => s.partnerFormIds);
@@ -17,7 +18,7 @@ export default function ExportButton() {
 	const search             = useLeadStore(s => s.search);
 	const [loading, setLoading] = useState(false);
 
-	const handleExport = async () => {
+	const getDemoExportLeads = () => {
 		let filtered = partnerFormIds && partnerFormIds.length > 0
 			? leads.filter(l => l.formId && partnerFormIds.includes(l.formId))
 			: leads;
@@ -58,6 +59,13 @@ export default function ExportButton() {
 			);
 		}
 
+		return filtered;
+	};
+
+	const handleExport = async () => {
+		let filtered = visibleLeads;
+		if (!filtered) filtered = getDemoExportLeads();
+
 		setLoading(true);
 		try {
 			await exportLeadsToXLSX(filtered);
@@ -69,9 +77,10 @@ export default function ExportButton() {
 	return (
 		<button
 			onClick={handleExport}
-			disabled={loading}
+			disabled={loading || visibleLeads?.length === 0}
 			className='cursor-pointer w-8 h-8 flex items-center justify-center border border-gray-200 rounded-md text-gray-500 hover:bg-gray-100 disabled:opacity-50'
 			title='Export to XLSX'
+			aria-label='Export visible leads to XLSX'
 		>
 			{loading
 				? <Loader2 size={14} className='animate-spin' />

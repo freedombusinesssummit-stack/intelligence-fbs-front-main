@@ -13,9 +13,10 @@ export default function SearchInput() {
 			<input
 				value={search}
 				onChange={e => setSearch(e.target.value)}
-				type='text'
+				type='search'
+				aria-label='Search leads'
 				placeholder='Search leads...'
-				className='bg-transparent outline-none text-gray-700 placeholder:text-gray-400 w-[160px]'
+				className='bg-transparent rounded-sm text-gray-700 placeholder:text-gray-500 w-36 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900'
 			/>
 		</div>
 	);
