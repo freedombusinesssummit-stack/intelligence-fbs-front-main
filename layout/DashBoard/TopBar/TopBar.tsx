@@ -33,8 +33,7 @@ export default function TopBar({ feed }: { feed?: Feed }) {
 					</p>
 				) : <LastUpdated />}
 			</div>
-			<div className='flex flex-wrap items-center justify-between gap-2'>
-				<TopBarFilters counts={feed?.counts} />
+			<div className='flex flex-wrap items-center justify-end gap-2'>
 				<div className='flex flex-wrap items-center gap-1.5'>
 					<SearchInput />
 					<ColumnsButton />
@@ -42,12 +41,13 @@ export default function TopBar({ feed }: { feed?: Feed }) {
 					<ReloadButton />
 				</div>
 			</div>
+			<TopBarFilters counts={feed?.counts} />
 			<div className='flex flex-wrap items-center gap-1.5'>
 				<FormFilter />
 				{feed ? <JurisdictionFilter /> : <ProgramFilter />}
-				<ProgrammeFilter />
+				<ProgrammeFilter residencyPrograms={Boolean(feed)} />
 				<IncorporationFilter />
-				<UtmFilter />
+				{!feed && <UtmFilter />}
 				{feed?.hasFilters && (
 					<button type='button' onClick={resetFilters} className='min-h-8 rounded px-2 text-xs font-medium text-gray-700 underline decoration-gray-300 underline-offset-2 hover:text-gray-950 focus-visible:outline-2'>
 						Reset filters

@@ -132,13 +132,16 @@ export function getLeadJurisdictions(lead: Pick<Lead, 'programme' | 'residency'>
 	return jurisdictionsIn([lead.programme, ...lead.residency]);
 }
 
+export function getLeadProgrammeInterests(lead: Pick<Lead, 'programme' | 'residency'>): string[] {
+	return [lead.programme, ...lead.residency].filter(value => value && value !== '—');
+}
+
 type FeedFilters = {
 	formExclude: string[];
 	partnerFormIds: string[] | null;
 	jurisdictionFilter: string[] | null;
 	programmeFilter: string[] | null;
 	incorporationFilter: string[] | null;
-	utmFilter: string | null;
 	search: string;
 };
 
@@ -153,9 +156,8 @@ export function filterLeadFeed(leads: Lead[], filters: FeedFilters): Lead[] {
 	return applyFormExclude(leads, filters.formExclude).filter(lead => {
 		if (!lead.formId || !allowedForms.has(lead.formId)) return false;
 		if (jurisdictions.size && !getLeadJurisdictions(lead).some(value => jurisdictions.has(value))) return false;
-		if (programmes.size && !programmes.has(normalizeProgram(lead.programme))) return false;
+		if (programmes.size && !getLeadProgrammeInterests(lead).some(value => programmes.has(normalizeProgram(value)))) return false;
 		if (incorporations.size && !lead.incorporation.some(value => incorporations.has(normalizeProgram(value)))) return false;
-		if (filters.utmFilter && lead.utm_source !== filters.utmFilter) return false;
 		return !query || [lead.name, lead.country, lead.programme, ...lead.residency, lead.status]
 			.join(' ').toLowerCase().includes(query);
 	});

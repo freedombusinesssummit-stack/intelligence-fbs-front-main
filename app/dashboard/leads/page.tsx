@@ -21,7 +21,6 @@ export default function LeadFeedPage() {
 		jurisdictionFilter: state.jurisdictionFilter,
 		programmeFilter: state.programmeFilter,
 		incorporationFilter: state.incorporationFilter,
-		utmFilter: state.utmFilter,
 		search: state.search,
 	})));
 
@@ -34,7 +33,7 @@ export default function LeadFeedPage() {
 	const hasFilters = filter !== 'ALL' || Boolean(
 		filters.partnerFormIds?.some(id => filters.formExclude.includes(id)) ||
 		filters.jurisdictionFilter?.length || filters.programmeFilter?.length ||
-		filters.incorporationFilter?.length || filters.utmFilter || filters.search.trim(),
+		filters.incorporationFilter?.length || filters.search.trim(),
 	);
 
 	return (

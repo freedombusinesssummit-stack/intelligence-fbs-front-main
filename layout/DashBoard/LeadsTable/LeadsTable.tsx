@@ -319,7 +319,7 @@ function renderCell(col: ColumnId, lead: Lead) {
 		case 'programme':
 			return lead.programme && lead.programme !== '—' ? (
 				<span
-					className='block text-[13px] leading-tight wrap-break-word'
+					className='block truncate text-[13px] leading-tight'
 					title={formatProgramme(lead.programme)}
 				>
 					{formatProgramme(lead.programme)}
@@ -437,11 +437,12 @@ const LeadsTable = ({ leads }: Props) => {
 
 	const visibleDefs = COLUMN_DEFS.filter(c => visibleColumns.includes(c.id));
 	const gridTemplate = visibleDefs.map(c => c.width ?? '1fr').join(' ');
+	const tableMinWidth = Math.max(680, visibleDefs.length * 96 + (visibleColumns.includes('programme') ? 240 : 0));
 
 	return (
 		<div className='relative min-h-0 min-w-0 flex-1'>
 			<div className='h-full overflow-auto'>
-				<div style={{ minWidth: Math.max(680, visibleDefs.length * 96) }}>
+				<div style={{ minWidth: tableMinWidth }}>
 					{/* HEADER */}
 					<HeaderLeadTable />
 

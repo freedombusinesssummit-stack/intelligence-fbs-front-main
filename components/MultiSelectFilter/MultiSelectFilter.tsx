@@ -8,11 +8,12 @@ type Props = {
 	icon?: LucideIcon;
 	options: string[];
 	labels?: Record<string, string>;
+	singleLine?: boolean;
 	selected: string[] | null;
 	onChange: (v: string[] | null) => void;
 };
 
-export default function MultiSelectFilter({ label, icon: Icon = Globe, options, labels, selected: selectedProp, onChange }: Props) {
+export default function MultiSelectFilter({ label, icon: Icon = Globe, options, labels, singleLine = false, selected: selectedProp, onChange }: Props) {
 	const [open, setOpen] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
 	const selected = selectedProp ?? [];
@@ -45,34 +46,34 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 	const isActive = selected.length > 0;
 
 	return (
-		<div ref={ref} className='relative'>
+		<div ref={ref} className='relative min-w-0 max-w-full'>
 			<button
 				type='button'
 				aria-label={selected.length ? `${label}: ${displayLabel}` : label}
 				aria-expanded={open}
 				onClick={() => setOpen(v => !v)}
-				className={`flex items-center gap-1.5 text-xs font-medium border rounded-md px-3 py-1.5 transition-colors ${
+				className={`flex max-w-full items-center gap-1.5 text-xs font-medium border rounded-md py-1.5 transition-colors ${singleLine ? 'px-2 sm:px-3' : 'px-3'} ${
 					isActive
 						? 'border-gray-800 bg-gray-900 text-white'
 						: 'border-gray-300 text-gray-600 hover:bg-gray-50 hover:border-gray-400'
 				}`}
 			>
-				<Icon size={13} />
-				<span className={labels ? 'max-w-64 text-left leading-snug' : 'max-w-28 truncate'} title={displayLabel}>{displayLabel}</span>
+				<Icon size={13} className='shrink-0' />
+				<span className={singleLine ? 'min-w-0 truncate text-left' : labels ? 'max-w-64 text-left leading-snug' : 'max-w-28 truncate'} title={displayLabel}>{displayLabel}</span>
 				{isActive ? (
 					<X
 						size={11}
-						className='ml-0.5 opacity-70 hover:opacity-100'
+						className='ml-0.5 shrink-0 opacity-70 hover:opacity-100'
 						aria-hidden='true'
 						onClick={e => { e.stopPropagation(); onChange(null); }}
 					/>
 				) : (
-					<ChevronDown size={11} className='ml-0.5 opacity-50' />
+					<ChevronDown size={11} className='ml-0.5 shrink-0 opacity-50' />
 				)}
 			</button>
 
 			{open && (
-				<div className='fixed inset-x-4 bottom-4 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-64 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-1.5 overflow-hidden'>
+				<div className={`fixed inset-x-4 bottom-4 z-50 overflow-hidden rounded-xl border border-gray-200 bg-white py-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1.5 ${singleLine ? 'sm:w-max sm:min-w-64 sm:max-w-[min(34rem,80vw)]' : 'sm:w-64'}`}>
 					<button
 						onClick={() => { onChange(null); setOpen(false); }}
 						className={`w-full text-left px-3 py-2 text-xs hover:bg-gray-50 transition-colors ${selected.length === 0 ? 'font-bold text-gray-900' : 'text-gray-500'}`}
@@ -97,7 +98,7 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 											</svg>
 										)}
 									</span>
-									<span className={checked ? 'font-semibold text-gray-900' : 'text-gray-700'}>{displayName(opt)}</span>
+									<span title={displayName(opt)} className={`${singleLine ? 'min-w-0 truncate' : ''} ${checked ? 'font-semibold text-gray-900' : 'text-gray-700'}`}>{displayName(opt)}</span>
 								</button>
 							);
 						})}
