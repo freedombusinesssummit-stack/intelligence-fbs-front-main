@@ -1,13 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { authPageLink, dashboardDestination } from '@/lib/authDestination';
 import { supabase } from '@/lib/supabaseClient';
 
-export default function LoginPage() {
+function LoginPageInner() {
 	const router = useRouter();
+	const destination = dashboardDestination(useSearchParams().get('next'));
 
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
@@ -17,19 +19,19 @@ export default function LoginPage() {
 	useEffect(() => {
 		const checkUser = async () => {
 			const { data } = await supabase.auth.getSession();
-			if (data.session) router.push('/dashboard');
+			if (data.session) router.replace(destination);
 		};
 		checkUser();
-	}, []);
+	}, [destination, router]);
 
 	const handleGoogleLogin = async () => {
 		const { error } = await supabase.auth.signInWithOAuth({
 			provider: 'google',
 			options: {
-				redirectTo: 'https://platform.fsummit.net/dashboard',
+				redirectTo: new URL(authPageLink('/login', destination), window.location.origin).href,
 			},
 		});
-		if (error) console.error(error.message);
+		if (error) setError(error.message);
 	};
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -40,7 +42,7 @@ export default function LoginPage() {
 		try {
 			const res = await supabase.auth.signInWithPassword({ email, password });
 			if (res.error) setError(res.error.message);
-			else router.push('/dashboard');
+			else router.replace(destination);
 		} catch {
 			setError('Something went wrong');
 		}
@@ -89,8 +91,9 @@ export default function LoginPage() {
 				{/* FORM */}
 				<form onSubmit={handleSubmit} className='space-y-4'>
 					<div>
-						<label className={labelClass}>Email address</label>
+						<label className={labelClass} htmlFor='login-email'>Email address</label>
 						<input
+							id='login-email'
 							type='email'
 							value={email}
 							onChange={e => setEmail(e.target.value)}
@@ -101,8 +104,9 @@ export default function LoginPage() {
 					</div>
 
 					<div>
-						<label className={labelClass}>Password</label>
+						<label className={labelClass} htmlFor='login-password'>Password</label>
 						<input
+							id='login-password'
 							type='password'
 							value={password}
 							onChange={e => setPassword(e.target.value)}
@@ -147,11 +151,19 @@ export default function LoginPage() {
 				{/* FOOTER */}
 				<div className='mt-6 text-sm text-[#6B6B6B] text-center'>
 					Don&apos;t have an account?{' '}
-					<Link href='/register' className='text-black font-bold'>
+					<Link href={authPageLink('/register', destination)} className='text-black font-bold'>
 						Request access
 					</Link>
 				</div>
 			</div>
 		</div>
+	);
+}
+
+export default function LoginPage() {
+	return (
+		<Suspense>
+			<LoginPageInner />
+		</Suspense>
 	);
 }
