@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, BookOpen, FileText } from 'lucide-react';
+import { ArrowUpRight, FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useUserStore } from '@/store/useUserStore';
 
@@ -13,7 +13,8 @@ type Playbook = {
 	title: string;
 	topic: string;
 	description?: string;
-	accent: string;
+	theme: 'lime' | 'slate' | 'sand';
+	tags: string[];
 	driveUrl?: string;
 };
 
@@ -21,28 +22,44 @@ const playbooks: Playbook[] = [
 	{
 		file: 'residency-follow-up-revenue-system.pdf',
 		title: 'The Residency Follow-Up Revenue System',
-		topic: 'Email & WhatsApp',
+		topic: '60-day',
+		tags: ['Follow-up', 'Email + WhatsApp'],
 		description: 'A 60-day follow-up plan for turning event conversations into residency and relocation consultations.',
-		accent: 'border-l-lime-500',
+		theme: 'lime',
 		driveUrl: 'https://drive.google.com/file/d/1Mwc-PCcE9tGqQK4zFLrrw3OLagFZXPz7/view?usp=drivesdk',
 	},
 	{
 		file: 'partner-follow-up-playbook.pdf',
 		title: 'The Partner Follow-Up Playbook',
-		topic: 'Event leads',
+		topic: 'Events',
+		tags: ['Follow-up', 'Events'],
 		description: 'A system for scoring, segmenting, and following up with event leads across residency and relocation services.',
-		accent: 'border-l-slate-500',
+		theme: 'slate',
 		driveUrl: 'https://drive.google.com/file/d/11-V21WcQEaBwNHtCFoknS7QSmmEm2eYr/view?usp=drivesdk',
 	},
 	{
 		file: 'investment-migration-lead-acquisition.pdf',
 		title: 'The Investment Migration Lead Acquisition Playbook',
-		topic: 'Acquisition strategy',
+		topic: 'Strategy',
+		tags: ['Acquisition', 'Strategy'],
 		description: 'Ways for advisory firms to attract and qualify investment migration prospects beyond referrals.',
-		accent: 'border-l-amber-400',
+		theme: 'sand',
 		driveUrl: 'https://drive.google.com/file/d/104Ea7pqJ4O-6MG-hWB6bgZHH_eUKhRyQ/view?usp=drivesdk',
 	},
 ];
+
+const covers = {
+	lime: 'border-t-[#65a30d] bg-linear-to-br from-[#f3fae6] via-[#e7f4d5] to-[#f8fcf1]',
+	slate: 'border-t-[#64748b] bg-linear-to-br from-[#f4f7fa] via-[#e7edf3] to-[#f9fbfd]',
+	sand: 'border-t-[#ea8c00] bg-linear-to-br from-[#fdf7ee] via-[#f9ecd9] to-[#fffaf3]',
+};
+
+const tagStyles: Record<string, string> = {
+	'Follow-up': 'border-[#dcefc0] bg-[#f2fae6] text-[#3f6212]',
+	Acquisition: 'border-[#fbe2c0] bg-[#fff6ea] text-[#8a4c00]',
+};
+
+const actionClass = 'mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-[10px] bg-[#0e1012] px-3 py-2 text-center text-[13px] font-semibold text-white hover:bg-[#252a30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 disabled:opacity-60';
 
 type Library = { userId: string; files: Set<string> };
 type Reader = { userId: string; title: string; url: string };
@@ -100,65 +117,92 @@ export default function PlaybooksPage() {
 			file,
 			title: file.slice(0, -4).replace(/[-_]+/g, ' '),
 			topic: 'Partner guide',
-			accent: 'border-l-gray-300',
+			theme: 'slate',
+			tags: [],
 		}));
 
+	const libraryPlaybooks = [...playbooks, ...addedPlaybooks];
+
 	return (
-		<div className='min-h-screen bg-white px-6 py-8 text-sm text-gray-700'>
-			<div className='mx-auto max-w-4xl'>
-				<header className='mb-6 max-w-2xl'>
-					<h1 className='mb-3 text-2xl font-black text-gray-900'>Playbooks</h1>
-					<p className='text-sm leading-relaxed text-gray-600'>
-						Practical guides for FBS partners on lead follow-up, event outreach, and client acquisition.
+		<div className='min-h-screen min-w-0 bg-white px-4 py-8 text-sm text-gray-700 sm:px-6 lg:px-10'>
+			<div className='@container max-w-[850px]'>
+				<header className='max-w-[660px]'>
+					<h1 className='mb-3 text-[30px] leading-[1.15] font-bold tracking-tight text-[#0e1012]'>Playbooks</h1>
+					<p className='text-[15px] leading-relaxed text-gray-700'>
+						Practical guides for turning FBS leads into signed advisory clients, with follow-up sequences,
+						segmentation logic, and acquisition strategies.{' '}
+						<strong className='font-semibold text-[#0e1012]'>Open each PDF in Google Drive to read, download, or share it with your team.</strong>
 					</p>
 				</header>
 
-				{error && <p role='alert' className='mb-5 text-sm text-red-800'>{error}</p>}
+				<div className='mt-7 mb-[18px] flex items-center gap-3 border-b border-gray-200 pb-3'>
+					<p className='text-[11px] font-bold tracking-widest text-gray-600 uppercase'>Available now</p>
+					<span className='rounded-full border border-gray-200 bg-gray-50 px-2.5 py-0.5 text-[11px] font-semibold text-gray-700'>
+						{libraryPlaybooks.length} playbooks
+					</span>
+				</div>
+				{error && <p role='alert' className='mb-4 text-sm text-red-800'>{error}</p>}
 
-				<div className='grid gap-3 md:grid-cols-2 lg:grid-cols-3'>
-					{[...playbooks, ...addedPlaybooks].map(playbook => {
-						const isAvailable = available?.has(playbook.file);
-						return (
-							<article key={playbook.file} className={`flex min-w-0 flex-col gap-2 rounded-xl border border-l-4 border-gray-200 bg-white p-3.5 ${playbook.accent}`}>
-								<div className='flex items-center justify-between gap-2'>
-									<p className='text-[10px] font-black uppercase tracking-widest text-gray-600'>{playbook.topic}</p>
-									<BookOpen size={16} aria-hidden='true' className='shrink-0 text-gray-500' />
+				<div className='grid gap-5 @min-[520px]:grid-cols-2 @min-[760px]:grid-cols-3'>
+					{libraryPlaybooks.map(playbook => (
+						<article key={playbook.file} className='flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-gray-200 bg-white shadow-sm'>
+							<div aria-hidden='true' className={`flex aspect-video min-h-32 flex-col justify-between gap-5 border-t-[3px] border-b border-b-gray-200 px-3.5 py-3 ${covers[playbook.theme]}`}>
+								<p className='text-[9px] font-bold tracking-[0.16em] text-gray-700 uppercase'>
+									Playbook · {playbook.topic}
+								</p>
+								<div className='flex items-end justify-between gap-3'>
+									<p className='max-w-[13em] text-[15px] leading-tight font-bold tracking-tight text-[#0e1012]'>{playbook.title}</p>
+									<span className='grid size-5 shrink-0 place-items-center rounded-md bg-[#0e1012] text-[8px] font-bold text-lime-300'>FI</span>
 								</div>
-								<h2 className='text-sm font-bold text-gray-900'>{playbook.title}</h2>
-								{playbook.description && <p className='text-xs leading-relaxed text-gray-600'>{playbook.description}</p>}
+							</div>
 
-								<div className='mt-auto flex items-start pt-2'>
+							<div className='flex flex-1 flex-col p-4'>
+								{playbook.tags.length > 0 && (
+									<ul className='mb-2 flex flex-wrap gap-1.5' aria-label='Topics'>
+										{playbook.tags.map(tag => (
+											<li key={tag} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[9px] font-bold tracking-widest uppercase ${tagStyles[tag] ?? 'border-gray-200 bg-gray-50 text-gray-700'}`}>
+												<span aria-hidden='true' className='size-1 rounded-full bg-current' />
+												{tag}
+											</li>
+										))}
+									</ul>
+								)}
+								<h2 className='mb-1.5 text-[15px] leading-snug font-bold tracking-tight text-[#0e1012]'>{playbook.title}</h2>
+								{playbook.description && <p className='mb-4 text-[13px] leading-normal text-gray-700'>{playbook.description}</p>}
+
+								<div className='mt-auto border-t border-gray-200 pt-3'>
+									<p className='text-xs text-gray-600'>PDF{playbook.driveUrl && ' · Google Drive'}</p>
 									{playbook.driveUrl ? (
 										<a
 											href={playbook.driveUrl}
 											target='_blank'
 											rel='noopener noreferrer'
 											aria-label={`Open in Google Drive: ${playbook.title}`}
-											className='inline-flex min-h-8 items-center gap-1.5 rounded-md border border-gray-200 px-2.5 py-1 text-xs font-bold text-gray-900 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900'
+											className={actionClass}
 										>
+											<ArrowUpRight size={14} aria-hidden='true' className='shrink-0 text-lime-300' />
 											Open in Google Drive
-											<ArrowUpRight size={13} aria-hidden='true' />
 										</a>
-									) : isAvailable ? (
+									) : available?.has(playbook.file) ? (
 										<button
 											type='button'
 											disabled={opening !== null}
 											onClick={() => void openPlaybook(playbook)}
 											aria-label={`Open PDF: ${playbook.title}`}
-											className='flex items-center gap-2 rounded-md bg-gray-950 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-gray-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-950 disabled:opacity-60'
+											className={actionClass}
 										>
-											<FileText size={15} aria-hidden='true' />
+											<FileText size={14} aria-hidden='true' className='shrink-0 text-lime-300' />
 											{opening === playbook.file ? 'Opening PDF…' : 'Open PDF'}
 										</button>
 									) : (
-										<p className='text-xs text-gray-600'>
+										<p className='mt-2 text-xs text-gray-600'>
 											{userId && !available ? 'Checking availability…' : 'PDF not available yet'}
 										</p>
 									)}
 								</div>
-							</article>
-						);
-					})}
+							</div>
+						</article>
+					))}
 				</div>
 
 				{activeReader && (
