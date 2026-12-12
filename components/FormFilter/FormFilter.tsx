@@ -7,6 +7,7 @@ import { useLeadStore } from '@/store/leadStore';
 export default function FormFilter() {
 	const leads = useLeadStore(s => s.leads);
 	const formExclude = useLeadStore(s => s.formExclude);
+	const partnerFormIds = useLeadStore(s => s.partnerFormIds);
 	const setFormExclude = useLeadStore(s => s.setFormExclude);
 	const formNames = useLeadStore(s => s.formNames);
 	const fetchFormNames = useLeadStore(s => s.fetchFormNames);
@@ -15,8 +16,8 @@ export default function FormFilter() {
 	const ref = useRef<HTMLDivElement>(null);
 
 	const options = useMemo(
-		() => Array.from(new Set(leads.map(l => l.formId).filter((id): id is string => !!id))),
-		[leads],
+		() => partnerFormIds ?? Array.from(new Set(leads.map(l => l.formId).filter((id): id is string => !!id))),
+		[leads, partnerFormIds],
 	);
 
 	useEffect(() => {
@@ -50,16 +51,19 @@ export default function FormFilter() {
 
 	const displayLabel =
 		includedOptions.length === sortedOptions.length
-			? 'Sources'
+			? 'All events'
 			: includedOptions.length === 0
-				? 'None'
+				? 'No events'
 				: includedOptions.length === 1
 					? (formNames[includedOptions[0]] ?? includedOptions[0])
-					: `${includedOptions.length} selected`;
+					: `${includedOptions.length} events`;
 
 	return (
 		<div ref={ref} className='relative'>
 			<button
+				type='button'
+				aria-label={`Events: ${displayLabel}`}
+				aria-expanded={open}
 				onClick={() => setOpen(v => !v)}
 				className={`flex items-center gap-1.5 text-xs font-medium border rounded-md px-3 py-1.5 transition-colors ${
 					isActive
@@ -73,19 +77,19 @@ export default function FormFilter() {
 			</button>
 
 			{open && (
-				<div className='absolute right-0 top-full mt-1.5 w-64 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-1.5 overflow-hidden'>
+				<div className='fixed inset-x-4 bottom-4 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-64 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-1.5 overflow-hidden'>
 					<div className='flex items-center justify-between px-3 py-1'>
 						<button
 							onClick={() => setFormExclude([])}
 							className='text-[11px] font-semibold text-gray-700 hover:text-gray-900'
 						>
-							All
+							All events
 						</button>
 						<button
 							onClick={() => setFormExclude([...sortedOptions])}
 							className='text-[11px] font-semibold text-gray-400 hover:text-gray-700'
 						>
-							None
+							No events
 						</button>
 					</div>
 					<div className='border-t border-gray-100 my-1' />

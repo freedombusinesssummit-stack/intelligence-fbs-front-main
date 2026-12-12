@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { authPageLink, dashboardDestination } from '@/lib/authDestination';
 import { supabase } from '@/lib/supabaseClient';
 
 type Screen = 'register' | 'setup-1' | 'setup-2';
@@ -70,6 +71,8 @@ function CheckItem({
 function RegisterPageInner() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
+	const destination = dashboardDestination(searchParams.get('next'));
+	const isSetup = searchParams.get('setup') === '1';
 
 	const [screen, setScreen] = useState<Screen>('register');
 
@@ -79,6 +82,7 @@ function RegisterPageInner() {
 	const [company, setCompany] = useState('');
 
 	const [loading, setLoading] = useState(false);
+	const [confirmationPending, setConfirmationPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	const [otherJurisdiction, setOtherJurisdiction] = useState('');
@@ -103,8 +107,6 @@ function RegisterPageInner() {
 			const { data } = await supabase.auth.getSession();
 			if (!data.session) return;
 
-			const isSetup = searchParams.get('setup') === '1';
-
 			if (isSetup) {
 				// Check if partner_profile already exists
 				const { data: profile } = await supabase
@@ -114,30 +116,36 @@ function RegisterPageInner() {
 					.single();
 
 				if (profile) {
-					router.push('/dashboard');
+					router.replace(destination);
 				} else {
-					// Pre-fill from Google user metadata
-					const meta = data.session.user.user_metadata ?? {};
-					const googleName = meta.full_name || meta.name || '';
-					setName(googleName);
-					setFirmDetails(prev => ({ ...prev, fullName: googleName }));
+					const { user_metadata: metadata } = data.session.user;
+					const fullName = metadata.full_name || metadata.name || '';
+					setName(fullName);
+					setFirmDetails(prev => ({
+						...prev,
+						fullName: prev.fullName || fullName,
+						companyName: prev.companyName || metadata.company || '',
+					}));
 					setScreen('setup-1');
 				}
 			} else {
-				router.push('/dashboard');
+				router.replace(destination);
 			}
 		};
 		checkUser();
-	}, [searchParams]);
+	}, [destination, isSetup, router]);
+
+	const setupCallback = () =>
+		new URL(authPageLink('/register', destination, true), window.location.origin).href;
 
 	const handleGoogleLogin = async () => {
 		const { error } = await supabase.auth.signInWithOAuth({
 			provider: 'google',
 			options: {
-				redirectTo: 'https://platform.fsummit.net/register?setup=1',
+				redirectTo: setupCallback(),
 			},
 		});
-		if (error) console.error(error.message);
+		if (error) setError(error.message);
 	};
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -149,10 +157,12 @@ function RegisterPageInner() {
 			const res = await supabase.auth.signUp({
 				email,
 				password,
-				options: { data: { name, company } },
+				options: { data: { name, company }, emailRedirectTo: setupCallback() },
 			});
 			if (res.error) {
 				setError(res.error.message);
+			} else if (!res.data.session) {
+				setConfirmationPending(true);
 			} else {
 				setFirmDetails(prev => ({
 					...prev,
@@ -228,7 +238,7 @@ function RegisterPageInner() {
 				}),
 			}).catch(console.error);
 
-			router.push('/welcome');
+			router.replace(authPageLink('/welcome', destination));
 		} catch (err) {
 			console.error(err);
 			setError('Something went wrong');
@@ -287,92 +297,101 @@ function RegisterPageInner() {
 						Create your account to get access to the platform
 					</p>
 
-					{/* FORM */}
-					<form onSubmit={handleSubmit} className='space-y-4'>
-						<div>
-							<label className={labelClass}>
-								Full Name{' '}
-								<span className='text-gray-400 font-normal normal-case tracking-normal'>
-									- first and last name
-								</span>
-							</label>
-							<input
-								type='text'
-								value={name}
-								onChange={e => setName(e.target.value)}
-								className={inputClass}
-								required
-							/>
-						</div>
-						<div>
-							<label className={labelClass}>Company</label>
-							<input
-								type='text'
-								value={company}
-								onChange={e => setCompany(e.target.value)}
-								className={inputClass}
-								required
-							/>
-						</div>
-						<div>
-							<label className={labelClass}>Email address</label>
-							<input
-								type='email'
-								value={email}
-								onChange={e => setEmail(e.target.value)}
-								placeholder='you@yourfirm.com'
-								className={inputClass}
-								required
-							/>
-						</div>
-						<div>
-							<label className={labelClass}>Password</label>
-							<input
-								type='password'
-								value={password}
-								onChange={e => setPassword(e.target.value)}
-								placeholder='••••••••'
-								className={inputClass}
-								required
-							/>
-						</div>
+					{confirmationPending ? (
+						<p role='status' className='text-sm text-[#6B6B6B]'>
+							Check your email to confirm your account and continue setting up your profile.
+						</p>
+					) : (
+						<>
+							{/* FORM */}
+							<form onSubmit={handleSubmit} className='space-y-4'>
+								<div>
+									<label className={labelClass}>
+										Full Name{' '}
+										<span className='text-gray-400 font-normal normal-case tracking-normal'>
+											- first and last name
+										</span>
+									</label>
+									<input
+										type='text'
+										value={name}
+										onChange={e => setName(e.target.value)}
+										className={inputClass}
+										required
+									/>
+								</div>
+								<div>
+									<label className={labelClass}>Company</label>
+									<input
+										type='text'
+										value={company}
+										onChange={e => setCompany(e.target.value)}
+										className={inputClass}
+										required
+									/>
+								</div>
+								<div>
+									<label className={labelClass}>Email address</label>
+									<input
+										type='email'
+										value={email}
+										onChange={e => setEmail(e.target.value)}
+										placeholder='you@yourfirm.com'
+										className={inputClass}
+										required
+									/>
+								</div>
+								<div>
+									<label className={labelClass}>Password</label>
+									<input
+										type='password'
+										value={password}
+										onChange={e => setPassword(e.target.value)}
+										placeholder='••••••••'
+										className={inputClass}
+										required
+									/>
+								</div>
 
-						{error && <div className='text-sm text-red-500'>{error}</div>}
+								{error && <div className='text-sm text-red-500'>{error}</div>}
 
-						<button
-							type='submit'
-							disabled={loading}
-							className='w-full mt-2 py-3 bg-black text-white rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer'
-						>
-							{loading ? 'Loading...' : 'Create account →'}
-						</button>
-					</form>
+								<button
+									type='submit'
+									disabled={loading}
+									className='w-full mt-2 py-3 bg-black text-white rounded-lg text-sm font-bold hover:opacity-90 transition cursor-pointer'
+								>
+									{loading ? 'Loading...' : 'Create account →'}
+								</button>
+							</form>
 
-					{/* DIVIDER */}
-					<div className='flex items-center gap-3 my-5'>
-						<div className='flex-1 h-[1px] bg-[#E5E5E5]' />
-						<span className='text-xs text-[#ccc]'>or continue with</span>
-						<div className='flex-1 h-[1px] bg-[#E5E5E5]' />
-					</div>
+							{/* DIVIDER */}
+							<div className='flex items-center gap-3 my-5'>
+								<div className='flex-1 h-[1px] bg-[#E5E5E5]' />
+								<span className='text-xs text-[#ccc]'>or continue with</span>
+								<div className='flex-1 h-[1px] bg-[#E5E5E5]' />
+							</div>
 
-					{/* GOOGLE */}
-					<button
-						onClick={handleGoogleLogin}
-						className='w-full py-3 border border-[#E5E5E5] rounded-lg text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#F4F4F2] transition cursor-pointer'
-					>
-						<Image
-							src='https://www.svgrepo.com/show/475656/google-color.svg'
-							width={18}
-							height={18}
-							alt='Google'
-						/>
-						Continue with Google
-					</button>
+							{/* GOOGLE */}
+							<button
+								onClick={handleGoogleLogin}
+								className='w-full py-3 border border-[#E5E5E5] rounded-lg text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#F4F4F2] transition cursor-pointer'
+							>
+								<Image
+									src='https://www.svgrepo.com/show/475656/google-color.svg'
+									width={18}
+									height={18}
+									alt='Google'
+								/>
+								Continue with Google
+							</button>
+
+						</>
+					)}
 
 					{/* FOOTER */}
 					<div className='mt-6 text-sm text-[#6B6B6B] text-center'>
 						Already have an account?{' '}
-						<Link href='/login' className='text-black font-bold'>
+						<Link href={authPageLink('/login', destination)} className='text-black font-bold'>
 							Sign in
 						</Link>
 					</div>

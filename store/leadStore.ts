@@ -16,12 +16,13 @@ type SortField =
 	| 'status'
 	| 'date';
 type SortOrder = 'default' | 'asc' | 'desc';
-type Tier = 'ALL' | 'HOT' | 'WARM' | 'QUALIFIED' | 'NURTURE';
+export type Tier = 'ALL' | Lead['tier'];
 
 type LeadState = {
 	leads: Lead[];
 	demoLeads: Lead[];
 	loading: boolean;
+	loadError: string | null;
 	lastUpdated: number | null;
 	search: string;
 	setSearch: (value: string) => void;
@@ -36,6 +37,10 @@ type LeadState = {
 	visibleColumns: ColumnId[];
 	toggleColumn: (id: ColumnId) => void;
 	resetColumns: () => void;
+
+	jurisdictionFilter: string[] | null;
+	setJurisdictionFilter: (v: string[] | null) => void;
+	resetFeedFilters: () => void;
 
 	programFilter: string[] | null;
 	setProgramFilter: (v: string[] | null) => void;
@@ -58,7 +63,6 @@ type LeadState = {
 	fetchFormNames: (formIds: string[]) => Promise<void>;
 
 	partnerFormIds: string[] | null;
-	setPartnerFormIds: (ids: string[]) => void;
 	partnerForms: PartnerForm[] | null;
 	setPartnerForms: (forms: PartnerForm[]) => void;
 
@@ -71,6 +75,7 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	leads: [],
 	demoLeads: [],
 	loading: false,
+	loadError: null,
 	lastUpdated: null,
 	filter: 'ALL',
 
@@ -95,6 +100,22 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	resetColumns: () => {
 		storageSet('fbs_vc7', DEFAULT_VISIBLE_COLUMNS);
 		set({ visibleColumns: DEFAULT_VISIBLE_COLUMNS });
+	},
+
+	jurisdictionFilter: storageGet<string[]>('fbs_jurisdiction'),
+	setJurisdictionFilter: value => {
+		storageSet('fbs_jurisdiction', value);
+		set({ jurisdictionFilter: value });
+	},
+
+	resetFeedFilters: () => {
+		const state = get();
+		state.setFormExclude([]);
+		state.setJurisdictionFilter(null);
+		state.setProgrammeFilter(null);
+		state.setIncorporationFilter(null);
+		state.setUtmFilter(null);
+		set({ search: '', filter: 'ALL' });
 	},
 
 	programFilter: storageGet<string[]>('fbs_pf'),
@@ -166,9 +187,14 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	},
 
 	partnerFormIds: null,
-	setPartnerFormIds: ids => set({ partnerFormIds: ids }),
 	partnerForms: null,
-	setPartnerForms: forms => set({ partnerForms: forms }),
+	setPartnerForms: forms => set({
+		partnerForms: forms,
+		partnerFormIds: [...new Set(forms.map(form => form.form_id))],
+		leads: [],
+		lastUpdated: null,
+		loadError: null,
+	}),
 
 	setSort: field => {
 		const { sortField, sortOrder } = get();
@@ -182,37 +208,40 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	},
 
 	fetchLeads: async () => {
-		const { partnerForms, partnerFormIds } = get();
-		const forms =
-			partnerForms ??
-			partnerFormIds?.map(id => ({ form_id: id, utm_content: '' }));
+		const { partnerForms } = get();
+		if (!partnerForms) return;
 
-		if (!forms || forms.length === 0) {
-			set({ leads: [], lastUpdated: Date.now() });
+		if (partnerForms.length === 0) {
+			set({ leads: [], lastUpdated: Date.now(), loading: false, loadError: null });
 			return;
 		}
 
-		set({ loading: true });
+		set({ loading: true, loadError: null });
 
 		try {
 			const results = await Promise.all(
-				forms.map(({ form_id, utm_content }) => {
-					const url = utm_content
-						? `https://intelligence-fbs-production-2b6f.up.railway.app/api/leads/form/${form_id}?utm_content=${encodeURIComponent(utm_content)}`
-						: `https://intelligence-fbs-production-2b6f.up.railway.app/api/leads/form/${form_id}`;
-					return fetch(url).then(r => r.json());
+				partnerForms.map(async ({ form_id, utm_content }) => {
+					const url = new URL(`https://intelligence-fbs-production-2b6f.up.railway.app/api/leads/form/${encodeURIComponent(form_id)}`);
+					if (utm_content) url.searchParams.set('utm_content', utm_content);
+					const response = await fetch(url);
+					if (!response.ok) throw new Error('Lead feed request failed');
+					const rows: unknown = await response.json();
+					if (!Array.isArray(rows)) throw new Error('Invalid lead feed response');
+					return rows;
 				}),
 			);
 
-			const mapped = mapLeads(results.flat());
-			set({ leads: mapped, lastUpdated: Date.now() });
+			if (get().partnerForms !== partnerForms) return;
 
-			const formIds = Array.from(
-				new Set(mapped.map(l => l.formId).filter((id): id is string => !!id)),
-			);
-			get().fetchFormNames(formIds);
+			const uniqueRows = [...new Map(mapLeads(results.flat()).map(lead => [lead.id, lead])).values()];
+			set({ leads: uniqueRows, lastUpdated: Date.now() });
+			void get().fetchFormNames(partnerForms.map(form => form.form_id));
+		} catch {
+			if (get().partnerForms === partnerForms) {
+				set({ loadError: 'Could not load leads. Try refreshing the feed.' });
+			}
 		} finally {
-			set({ loading: false });
+			if (get().partnerForms === partnerForms) set({ loading: false });
 		}
 	},
 

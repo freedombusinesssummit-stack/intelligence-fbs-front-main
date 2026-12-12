@@ -5,48 +5,55 @@ import SearchInput from '@/components/SearchInput/SearchInput';
 import TopBarFilters from '@/components/TopbarFilters/TopbarFilters';
 import ColumnsButton from '@/components/ColumnsButton/ColumnsButton';
 import ProgramFilter from '@/components/ProgramFilter/ProgramFilter';
+import JurisdictionFilter from '@/components/ProgramFilter/JurisdictionFilter';
 import ProgrammeFilter from '@/components/ProgrammeFilter/ProgrammeFilter';
 import IncorporationFilter from '@/components/IncorporationFilter/IncorporationFilter';
 import UtmFilter from '@/components/UtmFilter/UtmFilter';
 import FormFilter from '@/components/FormFilter/FormFilter';
-import React from 'react';
+import { useLeadStore, type Tier } from '@/store/leadStore';
+import type { Lead } from '../LeadsTable/LeadsTable';
 
-const TopBar = () => {
+type Feed = {
+	counts: Record<Tier, number>;
+	visibleLeads: Lead[];
+	total: number;
+	hasFilters: boolean;
+};
+
+export default function TopBar({ feed }: { feed?: Feed }) {
+	const resetFilters = useLeadStore(state => state.resetFeedFilters);
+
 	return (
-		<div className='w-full border-b border-gray-300 bg-white px-5 pt-3 pb-2 flex flex-col gap-2'>
-			{/* ROW 1: title + filters */}
-			<div className='flex items-center justify-between'>
-				<div className='flex items-center gap-3'>
-					<span className='text-[18px] font-semibold text-gray-900'>Leads Feed</span>
-					<LastUpdated />
-					<div className='flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-[10px] rounded-full font-medium'>
-						<span className='w-1.5 h-1.5 bg-green-500 rounded-full'></span>
-						LIVE
-					</div>
-				</div>
-
+		<header className='shrink-0 space-y-3 border-b border-gray-200 bg-white px-4 py-3 sm:px-5'>
+			<div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'>
+				<h1 className='text-lg font-semibold text-gray-900'>Leads Feed</h1>
+				{feed ? (
+					<p className='text-sm text-gray-600 tabular-nums' aria-live='polite'>
+						Showing <strong className='font-semibold text-gray-900'>{feed.visibleLeads.length}</strong> of {feed.total} assigned leads
+					</p>
+				) : <LastUpdated />}
 			</div>
-
-			{/* ROW 2: filters + search + actions */}
-			<div className='flex items-center justify-between'>
-				<div className='flex items-center gap-1.5'>
-					<TopBarFilters />
-					<div className='w-px h-3.5 bg-gray-200' />
-					<FormFilter />
-					<ProgrammeFilter />
-					<IncorporationFilter />
-					<ProgramFilter />
-					<UtmFilter />
-				</div>
-				<div className='flex items-center gap-1.5'>
+			<div className='flex flex-wrap items-center justify-end gap-2'>
+				<div className='flex flex-wrap items-center gap-1.5'>
 					<SearchInput />
 					<ColumnsButton />
-					<ExportButton />
+					<ExportButton visibleLeads={feed?.visibleLeads} />
 					<ReloadButton />
 				</div>
 			</div>
-		</div>
+			<TopBarFilters counts={feed?.counts} />
+			<div className='flex flex-wrap items-center gap-1.5'>
+				<FormFilter />
+				{feed ? <JurisdictionFilter /> : <ProgramFilter />}
+				<ProgrammeFilter residencyPrograms={Boolean(feed)} />
+				<IncorporationFilter />
+				{!feed && <UtmFilter />}
+				{feed?.hasFilters && (
+					<button type='button' onClick={resetFilters} className='min-h-8 rounded px-2 text-xs font-medium text-gray-700 underline decoration-gray-300 underline-offset-2 hover:text-gray-950 focus-visible:outline-2'>
+						Reset filters
+					</button>
+				)}
+			</div>
+		</header>
 	);
-};
-
-export default TopBar;
+}

@@ -26,6 +26,8 @@ export default function ColumnsButton() {
 	return (
 		<div ref={ref} className='relative'>
 			<button
+				aria-label='Choose visible columns'
+				aria-expanded={open}
 				onClick={() => setOpen(v => !v)}
 				className='flex items-center gap-1.5 text-xs font-medium text-gray-600 border border-gray-300 rounded-md px-3 py-1.5 hover:bg-gray-50 hover:border-gray-400 transition-colors'
 			>

@@ -34,7 +34,7 @@ export default function RootLayout({
 					<div className='min-h-full flex flex-row'>
 						<Aside />
 						<main
-							className='main'
+							className='main min-w-0'
 							style={{
 								flex: 1,
 							}}

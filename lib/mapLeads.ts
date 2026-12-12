@@ -108,9 +108,8 @@ export function mapLeads(raw: Record<string, unknown>[]): Lead[] {
 		// Alternative: "What residency program is appealing to you the most" (NO "or citizenship")
 		const altRaw =
 			(findEntry(entries, k => k.includes('residency program is appealing') && !k.includes('or citizenship')) as string | undefined)
-			|| (item['What residency program is appealing to you the most'] as string | undefined)
-			// Fallback (no match above): "What is the status of your <X> residency?" (e.g. Malta funnel)
-			|| findEntry(entries, k => /status of (your )?.*residency/.test(k));
+			|| (item['What residency program is appealing to you the most'] as string | undefined);
+		const residencyStatus = findEntry(entries, k => /status of (your )?.*residency/.test(k));
 
 		const programme = primary?.trim() || '—';
 		const residency = altRaw ? altRaw.split(',').map((s: string) => s.trim()).filter(Boolean) : [];
@@ -171,6 +170,7 @@ export function mapLeads(raw: Record<string, unknown>[]): Lead[] {
 			/* ---------------- RESIDENCY / PROGRAMME / INCORPORATION ---------------- */
 			programme,
 			residency,
+			residencyStatus,
 			incorporation,
 			// keep for filter compat
 			program: programme,

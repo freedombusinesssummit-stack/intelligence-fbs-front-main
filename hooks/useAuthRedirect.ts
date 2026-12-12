@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { authPageLink, dashboardDestination } from '@/lib/authDestination';
 import { supabase } from '@/lib/supabaseClient';
 
 export const useAuthRedirect = () => {
@@ -12,7 +13,8 @@ export const useAuthRedirect = () => {
 			const { data } = await supabase.auth.getSession();
 
 			if (!data.session) {
-				router.replace('/login');
+				const { pathname, search } = window.location;
+				router.replace(authPageLink('/login', dashboardDestination(pathname + search)));
 			}
 		};
 
