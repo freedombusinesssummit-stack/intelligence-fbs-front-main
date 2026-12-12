@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { dashboardDestination } from '@/lib/authDestination';
 
 const STEPS = [
 	{
@@ -46,8 +47,9 @@ const STEPS = [
 	},
 ];
 
-export default function WelcomePage() {
+function WelcomePageInner() {
 	const router = useRouter();
+	const destination = dashboardDestination(useSearchParams().get('next'));
 	const [step, setStep] = useState(0);
 	const current = STEPS[step];
 	const isLast = step === STEPS.length - 1;
@@ -87,7 +89,7 @@ export default function WelcomePage() {
 				</div>
 
 				<button
-					onClick={() => router.push('/dashboard')}
+					onClick={() => router.replace(destination)}
 					className='text-xs text-gray-400 hover:text-gray-700 transition-colors cursor-pointer'
 				>
 					Skip tour →
@@ -151,7 +153,7 @@ export default function WelcomePage() {
 
 						{isLast ? (
 							<button
-								onClick={() => router.push('/dashboard')}
+								onClick={() => router.replace(destination)}
 								className='px-8 py-3 bg-black text-white text-sm font-bold rounded-xl hover:bg-gray-800 transition-colors cursor-pointer'
 							>
 								Go to Dashboard →
@@ -168,5 +170,13 @@ export default function WelcomePage() {
 				</div>
 			</div>
 		</div>
+	);
+}
+
+export default function WelcomePage() {
+	return (
+		<Suspense>
+			<WelcomePageInner />
+		</Suspense>
 	);
 }
