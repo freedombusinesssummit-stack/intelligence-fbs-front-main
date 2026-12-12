@@ -14,6 +14,7 @@ import {
 	Plus,
 	Sparkles,
 	BookOpen,
+	LibraryBig,
 } from 'lucide-react';
 
 function OnboardingCircle({ pct }: { pct: number }) {
@@ -110,6 +111,11 @@ const AsideNav = () => {
 			icon: <BookOpen size={15} />,
 			label: 'Lead Scoring',
 		},
+		{
+			href: '/dashboard/playbooks',
+			icon: <LibraryBig size={15} />,
+			label: 'Playbooks',
+		},
 	];
 
 	const accountItems: NavItemDef[] = [
@@ -137,6 +143,7 @@ const AsideNav = () => {
 			<Link
 				key={href}
 				href={href}
+				aria-current={isActive ? 'page' : undefined}
 				className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-all cursor-pointer ${
 					isActive
 						? 'bg-black text-white'
