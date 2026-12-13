@@ -5,12 +5,16 @@ import { Diamond } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import type { AudienceSnapshot, Distribution } from '@/lib/audiencePortraits';
 
-type Result = { state: 'ready'; snapshot: AudienceSnapshot }
+type EventOption = { id: string; name: string };
+
+type Result = { state: 'ready'; snapshot: AudienceSnapshot; events: EventOption[]; eventId: string }
 	| { state: 'unassigned' }
 	| { error: string };
 
 export default function IntelligencePage() {
 	const [result, setResult] = useState<Result | null>(null);
+	const [events, setEvents] = useState<EventOption[]>([]);
+	const [requested, setRequested] = useState('');
 
 	useEffect(() => {
 		const controller = new AbortController();
@@ -18,12 +22,15 @@ export default function IntelligencePage() {
 			try {
 				const { data: { session } } = await supabase.auth.getSession();
 				if (!session || controller.signal.aborted) return;
-				const response = await fetch('/api/intelligence', {
+				const url = requested ? `/api/intelligence?event=${encodeURIComponent(requested)}` : '/api/intelligence';
+				const response = await fetch(url, {
 					headers: { Authorization: `Bearer ${session.access_token}` },
 					signal: controller.signal,
 				});
 				const next: Result = await response.json();
-				if (!controller.signal.aborted) setResult(next);
+				if (controller.signal.aborted) return;
+				if ('state' in next && next.state === 'ready') setEvents(next.events);
+				setResult(next);
 			} catch {
 				if (!controller.signal.aborted) setResult({ error: 'Could not load Audience Intelligence. Refresh to try again.' });
 			}
@@ -31,9 +38,10 @@ export default function IntelligencePage() {
 
 		void load();
 		return () => controller.abort();
-	}, []);
+	}, [requested]);
 
-	const snapshot = result && 'state' in result && result.state === 'ready' ? result.snapshot : null;
+	const ready = result && 'state' in result && result.state === 'ready' ? result : null;
+	const snapshot = ready?.snapshot ?? null;
 
 	return (
 		<div className='min-h-screen min-w-0 bg-[#f6f6f5]'>
@@ -46,8 +54,24 @@ export default function IntelligencePage() {
 			<div className='mx-auto max-w-[105rem] px-6 py-8 sm:px-7'>
 				<h1 className='mb-2 text-2xl font-black tracking-tight text-gray-950'>Audience Intelligence</h1>
 				<p className='mb-6 max-w-2xl text-sm leading-relaxed text-gray-600'>
-					See the main requests from your event audience and what is known about each group.
+					Compare the two audience groups and see what each group is looking for.
 				</p>
+				{events.length > 1 && (
+					<label className='mb-5 flex max-w-lg flex-col gap-1.5 text-sm font-bold text-gray-900'>
+						Event
+						<select
+							value={requested || ready?.eventId || events[0]?.id}
+							onChange={event => {
+								setResult(null);
+								setRequested(event.target.value);
+							}}
+							className='rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal'
+						>
+							{events.map(event => <option key={event.id} value={event.id}>{event.name}</option>)}
+						</select>
+					</label>
+				)}
+
 				<div aria-live='polite'>
 					{!result && <p role='status'>Loading audience data…</p>}
 					{result && 'error' in result && <p role='alert'>{result.error}</p>}
@@ -166,15 +190,15 @@ function AudienceOverview({ snapshot }: { snapshot: AudienceSnapshot }) {
 				<p><strong>{snapshot.event}</strong><br />{snapshot.submissions} event submissions</p>
 			</div>
 
-			{snapshot.portraits.length > 0 && (
+			{snapshot.statusAnswered > 0 && (
 				<section className='mb-6' aria-labelledby='audience-portraits'>
 					<h2 id='audience-portraits' className='mb-1 text-lg font-black text-gray-950'>Audience portraits</h2>
-					<p className='mb-4 text-sm text-gray-600'>The two most common requests, with answers from the same submissions in each group.</p>
+					<p className='mb-4 text-sm text-gray-600'>{snapshot.statusAnswered} of {snapshot.submissions} submissions answered the {snapshot.statusBasis === 'citizenship' ? 'U.S. citizenship' : 'U.S. citizenship or residency'} question. Each portrait uses responses from its own group.</p>
 					<div className='grid gap-4 lg:grid-cols-2'>
 						{snapshot.portraits.map(portrait => (
 							<article key={portrait.title} className={panelClass}>
 								<h3 className='text-base font-black text-gray-950'>{portrait.title}</h3>
-								<p className='mt-1 text-sm font-medium text-gray-700'>{portrait.count} of {d.pathway.answered} programme responses · {percent(portrait.count, d.pathway.answered)}%</p>
+								<p className='mt-1 text-sm font-medium text-gray-700'>{portrait.count} of {snapshot.statusAnswered} U.S. status responses · {percent(portrait.count, snapshot.statusAnswered)}%</p>
 								<dl className='mt-4 divide-y divide-gray-100'>
 									{portrait.dimensions.map(({ label, data }) => (
 										<div className='py-3 first:pt-0 last:pb-0' key={label}>
@@ -215,13 +239,13 @@ function AudienceOverview({ snapshot }: { snapshot: AudienceSnapshot }) {
 
 					<div className='mb-4 grid gap-4 lg:grid-cols-2'>
 						<TierChart data={snapshot.tiers} />
-						<ChartPanel label='Destination demand' title='Malta programme interest' data={d.pathway} bars />
+						<ChartPanel label='Destination demand' title='Programme interest' data={d.pathway} bars />
 					</div>
 
 					<div className='mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3'>
 						<ChartPanel label='Urgency' title='Relocation within 12 months' data={d.relocation} bars />
 						<ChartPanel label='Geography' title='Reported countries and locations' data={d.country} bars />
-						<ChartPanel label='Residency stage' title='Malta residency status' data={d.residency} />
+						<ChartPanel label='Residency stage' title='Residency status' data={d.residency} />
 						<ChartPanel label='Financial profile' title='Reported annual income' data={d.income} />
 						<ChartPanel label='Life stage' title='Current situation' data={d.situation} />
 						{d.family.answered > 0 && <ChartPanel label='Household' title='Relocating alone or with family' data={d.family} />}
