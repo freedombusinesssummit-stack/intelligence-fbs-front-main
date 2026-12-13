@@ -163,7 +163,7 @@ function AudienceOverview({ snapshot }: { snapshot: AudienceSnapshot }) {
 		<>
 			<div className='mb-4 flex items-start gap-3 rounded-xl border border-lime-300 bg-lime-50 p-4 text-sm leading-relaxed text-lime-950'>
 				<Diamond aria-hidden='true' className='mt-0.5 size-4 shrink-0' />
-				<p><strong>{snapshot.event}</strong><br />Based on {snapshot.submissions} submissions in Baserow. Answer coverage is shown on each chart.</p>
+				<p><strong>{snapshot.event}</strong><br />{snapshot.submissions} event submissions. Each chart shows how many people answered its question.</p>
 			</div>
 
 			<div className='mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
