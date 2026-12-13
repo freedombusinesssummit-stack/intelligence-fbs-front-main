@@ -1,38 +1,48 @@
-type Row = Record<string, unknown>;
+import { allCountries } from 'country-telephone-data';
 
-const questionDefinitions = [
-	{
-		key: 'relocation',
-		label: 'Relocation within 12 months',
-		matches: /^are you actively considering relocating within 12 months\b/i,
-		options: [
-			{ match: /^yes$/i, title: 'Actively considering a move' },
-			{ match: /^exploring$/i, title: 'Exploring relocation options' },
-		],
-	},
-	{
-		key: 'malta',
-		label: 'Malta residency status',
-		matches: /^what is the status of your malta residency\b/i,
-		options: [
-			{ match: /^exploring malta options$/i, title: 'Exploring Malta residency' },
-			{ match: /^not yet$/i, title: 'No Malta residency yet' },
-			{ match: /^already hold malta residency$/i, title: 'Already hold Malta residency' },
-			{ match: /^malta application in process$/i, title: 'Malta application in process' },
-		],
-	},
-] as const;
+type Row = Record<string, unknown>;
+export type Distribution = { answered: number; groups: { title: string; count: number }[] };
+type Field = 'relocation' | 'pathway' | 'residency' | 'country' | 'income' | 'situation' | 'family';
+type Profile = Record<Field, string> & { score: number | null; call: string };
 
 export interface AudienceSnapshot {
 	event: string;
 	submissions: number;
-	questions: {
-		key: string;
-		label: string;
-		answered: number;
-		groups: { title: string; count: number }[];
-	}[];
+	averageScore: number | null;
+	scored: number;
+	hot: number;
+	countryCount: number;
+	calls: { recorded: number; completed: number };
+	tiers: Distribution;
+	distributions: Record<Field, Distribution>;
+	portraits: { title: string; count: number; pathway: Distribution; country: Distribution; residency: Distribution }[];
 }
+
+const formatRegion = new Intl.DisplayNames(['en'], { type: 'region' });
+const countries = new Map<string, string>([['usa', 'United States'], ['u.s.', 'United States'], ['uk', 'United Kingdom']]);
+for (const country of allCountries) {
+	const label = formatRegion.of(country.iso2.toUpperCase()) ?? country.name;
+	const names = [country.iso2, country.name, label, country.name.replace(/\s*\(.*\)$/, '')];
+	for (const name of names) countries.set(name.toLowerCase(), label);
+}
+countries.set('united states of america', 'United States');
+
+const knownPathways = [
+	'Malta Permanent Residence Programme (MPRP)',
+	'Malta Start-up Residence Programme',
+	'Malta Real Estate Investment',
+	'Malta Nomad Residence Permit',
+	'Other Malta route — I need guidance',
+];
+
+const fieldQuestions = {
+	relocation: /^are you actively considering relocating within 12 months\b/i,
+	pathway: /^which malta pathway is most relevant to you\b/i,
+	residency: /^what is the status of your malta residency\b/i,
+	income: /^what is your annual personal income\b/i,
+	situation: /^which best describes your situation\b/i,
+	family: /^(?:will you|are you planning to|do you plan to).{0,30}relocat.{0,30}(?:alone|family)\b/i,
+};
 
 function objectValue(input: unknown): Row {
 	if (typeof input === 'string') {
@@ -47,17 +57,10 @@ function objectValue(input: unknown): Row {
 
 function answerText(value: unknown): string {
 	if (typeof value !== 'string') return '';
-	return value.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+	return value.trim().replace(/^[^\p{L}\p{N}\p{Sc}]+/u, '');
 }
 
-function normalizedAnswer(row: Row, question: RegExp): string {
-	const answers = objectValue(row.Answers);
-	const entries = [
-		...Object.entries(answers).flatMap<[string, unknown]>(([key, value]) => typeof value === 'string'
-			? [[key, value]]
-			: Object.entries(objectValue(value))),
-		...Object.entries(row),
-	];
+function recordedAnswer(entries: [string, unknown][], question: RegExp): string {
 	for (const [label, value] of entries) {
 		if (question.test(label.trim())) {
 			const text = answerText(value);
@@ -65,6 +68,53 @@ function normalizedAnswer(row: Row, question: RegExp): string {
 		}
 	}
 	return '';
+}
+
+function knownAnswer(value: string, options: string[]): string {
+	return options.find(option => option.toLowerCase() === value.toLowerCase()) ?? '';
+}
+
+function toProfile(row: Row): Profile {
+	const entries: [string, unknown][] = [
+		...Object.entries(objectValue(row.Answers)).flatMap<[string, unknown]>(([key, value]) => typeof value === 'string'
+			? [[key, value]]
+			: Object.entries(objectValue(value))),
+		...Object.entries(row),
+	];
+	const get = (field: keyof typeof fieldQuestions) => recordedAnswer(entries, fieldQuestions[field]);
+	const location = answerText(row["Respondent's country"]) || answerText(row.Country);
+	const income = get('income');
+	const score = Number(row.Score);
+	return {
+		relocation: knownAnswer(get('relocation'), ['Yes', 'Exploring']),
+		pathway: knownAnswer(get('pathway'), knownPathways),
+		residency: knownAnswer(get('residency'), ['Exploring Malta options', 'Not yet', 'Already hold Malta residency', 'Malta application in process']),
+		country: countries.get(location.toLowerCase()) ?? '',
+		income: /^[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?(?:\s*(?:[–—-]|to)\s*[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?|\+)?$/u.test(income) ? income : '',
+		situation: knownAnswer(get('situation'), ['Living as local resident', 'Living as an expat', 'Just traveling, but interested in residency programs']),
+		family: knownAnswer(get('family'), ['Alone', 'With family', 'With my family', 'With spouse or partner', 'With children']),
+		score: (typeof row.Score === 'number' || typeof row.Score === 'string' && row.Score.trim() !== '')
+			&& Number.isFinite(score) && score >= 0 && score <= 100 ? score : null,
+		call: answerText(objectValue(row['Call Status']).value ?? row['Call Status']).toLowerCase(),
+	};
+}
+
+function distribution(values: string[], threshold = 5): Distribution {
+	const counts = new Map<string, number>();
+	for (const value of values) {
+		if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+	}
+	const groups = [...counts].map(([title, count]) => ({ title, count }))
+		.filter(group => group.count >= threshold)
+		.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+	return { answered: values.filter(Boolean).length, groups };
+}
+
+function tier(score: number): string {
+	if (score >= 70) return 'Hot';
+	if (score >= 50) return 'Warm';
+	if (score >= 25) return 'Qualified';
+	return 'Nurture';
 }
 
 export function summarizeAudience(
@@ -80,19 +130,45 @@ export function summarizeAudience(
 		if (content && (objectValue(row.UTM).utm_content ?? row['UTM Content']) !== content) continue;
 		rows.set(row.id, row);
 	}
-	const submissions = rows.size;
 
-	const questions = questionDefinitions.flatMap(question => {
-		const answers = [...rows.values()].map(row => normalizedAnswer(row, question.matches)).filter(Boolean);
-		if (!answers.length) return [];
-
-		const groups = question.options.map(option => ({
-			title: option.title,
-			count: answers.filter(answer => option.match.test(answer)).length,
-		})).filter(group => group.count >= 5).sort((a, b) => b.count - a.count);
-
-		return [{ key: question.key, label: question.label, answered: answers.length, groups }];
+	const profiles = [...rows.values()].map(toProfile);
+	const scores = profiles.map(p => p.score).filter((score): score is number => score !== null);
+	const get = (field: Field, selection = profiles) => distribution(selection.map(profile => profile[field]));
+	const portraits = [
+		{ option: 'Yes', title: 'Actively considering a move within 12 months' },
+		{ option: 'Exploring', title: 'Still exploring relocation' },
+	].flatMap(({ option, title }) => {
+		const members = profiles.filter(profile => profile.relocation === option);
+		return members.length < 5 ? [] : [{
+			title,
+			count: members.length,
+			pathway: get('pathway', members),
+			country: get('country', members),
+			residency: get('residency', members),
+		}];
 	});
 
-	return { event, submissions, questions };
+	return {
+		event,
+		submissions: profiles.length,
+		averageScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+		scored: scores.length,
+		hot: scores.filter(score => score >= 70).length,
+		countryCount: new Set(profiles.map(profile => profile.country).filter(Boolean)).size,
+		calls: {
+			recorded: profiles.filter(profile => ['completed', 'failed', 'no answer', 'no-answer', 'voicemail'].includes(profile.call)).length,
+			completed: profiles.filter(profile => profile.call === 'completed').length,
+		},
+		tiers: distribution(scores.map(tier), 1),
+		distributions: {
+			relocation: get('relocation'),
+			pathway: get('pathway'),
+			residency: get('residency'),
+			country: get('country'),
+			income: get('income'),
+			situation: get('situation'),
+			family: get('family'),
+		},
+		portraits,
+	};
 }
