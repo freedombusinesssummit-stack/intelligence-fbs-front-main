@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Diamond } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
-import type { AudienceSnapshot } from '@/lib/audiencePortraits';
+import type { AudienceSnapshot, Distribution } from '@/lib/audiencePortraits';
 
 type Result = { state: 'ready'; snapshot: AudienceSnapshot }
 	| { state: 'unassigned' }
@@ -35,52 +36,208 @@ export default function IntelligencePage() {
 	const snapshot = result && 'state' in result && result.state === 'ready' ? result.snapshot : null;
 
 	return (
-		<div className='min-h-screen bg-white'>
-			<div className='mx-auto max-w-4xl px-6 py-8 text-sm text-gray-700'>
-				<h1 className='mb-3 text-2xl font-black text-gray-900'>Audience Intelligence</h1>
-				<p className='mb-8 max-w-2xl text-sm leading-relaxed text-gray-600'>
-					Explore audience groups based on survey responses from your assigned event.
+		<div className='min-h-screen min-w-0 bg-[#f6f6f5]'>
+			<div className='border-b border-gray-200 bg-white px-6 py-4 sm:px-7'>
+				<p className='flex flex-wrap items-baseline gap-x-4 gap-y-1 text-lg font-black text-gray-950'>
+					Intelligence
+					{snapshot && <span className='text-sm font-normal text-gray-600'>Audience portrait · {snapshot.submissions} submissions</span>}
 				</p>
-
+			</div>
+			<div className='mx-auto max-w-[105rem] px-6 py-8 sm:px-7'>
+				<h1 className='mb-2 text-2xl font-black tracking-tight text-gray-950'>Audience Intelligence</h1>
+				<p className='mb-6 max-w-2xl text-sm leading-relaxed text-gray-600'>
+					See where your audience comes from, what it is considering, and how soon respondents may act.
+				</p>
 				<div aria-live='polite'>
 					{!result && <p role='status'>Loading audience data…</p>}
 					{result && 'error' in result && <p role='alert'>{result.error}</p>}
 					{result && 'state' in result && result.state === 'unassigned' && (
-						<p className='rounded-xl border border-gray-200 p-5'>Audience Intelligence is currently available to the FBS pilot account.</p>
+						<p className={panelClass}>Audience Intelligence is currently available to the FBS pilot account.</p>
 					)}
 				</div>
-
-				{snapshot && (
-					<>
-						<div className='mb-6 rounded-xl border border-lime-200 bg-lime-50 p-4'>
-							<p className='font-bold text-gray-900'>{snapshot.event}</p>
-							<p className='mt-1 text-xs text-gray-700'>{snapshot.submissions} submissions in the event sample</p>
-						</div>
-						{!snapshot.questions.length && <p>There are no usable responses for audience portraits yet.</p>}
-						{snapshot.questions.map(question => (
-							<section key={question.key} className='mb-8' aria-labelledby={question.key}>
-								<h2 id={question.key} className='font-bold text-gray-900'>{question.label}</h2>
-								<p className='mt-1 mb-4 text-xs text-gray-600'>{question.answered} of {snapshot.submissions} submissions answered this question.</p>
-								<div className='grid gap-4 sm:grid-cols-2'>
-									{question.groups.map(group => {
-										const share = Math.round(group.count / question.answered * 100);
-										return (
-											<article key={group.title} className='rounded-2xl border border-gray-200 p-5'>
-												<h3 className='font-bold text-gray-900'>{group.title}</h3>
-												<p className='mt-2 text-2xl font-black text-gray-900'>{group.count}</p>
-												<p className='mt-1 text-xs text-gray-600'>{share}% of responses to this question</p>
-												<progress value={group.count} max={question.answered} aria-label={`Share of responses: ${group.title}`} className='mt-3 h-2 w-full accent-lime-600' />
-											</article>
-										);
-									})}
-								</div>
-								{!question.groups.length && <p>No group has enough responses to display.</p>}
-							</section>
-						))}
-						{snapshot.questions.length > 0 && <p className='text-xs text-gray-600'>Portraits are shown for groups with at least five responses.</p>}
-					</>
-				)}
+				{snapshot && <AudienceOverview snapshot={snapshot} />}
 			</div>
 		</div>
+	);
+}
+
+const panelClass = 'min-w-0 rounded-xl border border-gray-200 bg-white p-5';
+const labelClass = 'text-[11px] font-bold tracking-wider text-gray-600 uppercase';
+const tierColors: Record<string, string> = {
+	Hot: '#f04438',
+	Warm: '#ef8b00',
+	Qualified: '#4d9b40',
+	Nurture: '#c6c6c6',
+};
+
+const percent = (part: number, total: number) => total ? Math.round(part / total * 100) : 0;
+
+function Metric({ label, value, note }: { label: string; value: ReactNode; note: string }) {
+	return (
+		<div className={panelClass}>
+			<p className={labelClass}>{label}</p>
+			<p className='mt-1 text-3xl font-black tracking-tight text-gray-950 tabular-nums'>{value}</p>
+			<p className='mt-1 text-xs text-gray-600'>{note}</p>
+		</div>
+	);
+}
+
+function ChartPanel({ label, title, data, bars = false }: { label: string; title: string; data: Distribution; bars?: boolean }) {
+	const groups = data.groups.slice(0, 6);
+	return (
+		<section className={panelClass}>
+			<p className={labelClass}>{label}</p>
+			<h2 className='mt-2 text-base font-black text-gray-950'>{title}</h2>
+			{groups.length ? (
+				<ul className='mt-4 divide-y divide-gray-100'>
+					{groups.map((group, index) => {
+						const share = percent(group.count, data.answered);
+						return (
+							<li className='py-2.5 first:pt-0' key={group.title}>
+								<div className='flex items-baseline justify-between gap-3 text-sm'>
+									<span className='font-medium text-gray-800'>{group.title}</span>
+									<span className='shrink-0 font-bold text-gray-900 tabular-nums'>{group.count} <span className='text-xs font-normal text-gray-600'>· {share}%</span></span>
+								</div>
+								{bars && (
+									<div aria-hidden='true' className='mt-1.5 h-2 overflow-hidden rounded-full bg-gray-200'>
+										<div className='h-full rounded-full bg-gray-950' style={{ width: `${share}%`, opacity: Math.max(0.35, 1 - index * 0.13) }} />
+									</div>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			) : <p className='mt-4 text-sm text-gray-600'>No category has enough recorded answers to show a breakdown.</p>}
+			<p className='mt-3 text-xs text-gray-600'>{data.answered} {data.answered === 1 ? 'answer' : 'answers'} recorded</p>
+		</section>
+	);
+}
+
+function tierGradient(tiers: Distribution['groups'], total: number) {
+	let position = 0;
+	const stops: string[] = [];
+	for (const group of tiers) {
+		const start = position;
+		position += group.count / total * 100;
+		stops.push(`${tierColors[group.title]} ${start}% ${position}%`);
+	}
+	return `conic-gradient(${stops.join(', ')})`;
+}
+
+function TierChart({ data }: { data: Distribution }) {
+	const order = Object.keys(tierColors);
+	const tiers = data.groups.toSorted((a, b) => order.indexOf(a.title) - order.indexOf(b.title));
+
+	return (
+		<section className={panelClass}>
+			<p className={labelClass}>Lead quality</p>
+			<h2 className='mt-2 text-base font-black text-gray-950'>Tier distribution</h2>
+			{data.answered ? (
+				<div className='mt-5 flex flex-wrap items-center gap-6'>
+					<div aria-hidden='true' className='relative grid size-32 shrink-0 place-items-center rounded-full' style={{ background: tierGradient(tiers, data.answered) }}>
+						<div className='grid size-23 place-content-center rounded-full bg-white text-center'>
+							<span className='text-xl leading-tight font-black text-gray-950'>{data.answered}</span>
+							<span className='text-xs text-gray-600'>scored</span>
+						</div>
+					</div>
+					<ul className='min-w-36 flex-1 space-y-3'>
+						{tiers.map(group => (
+							<li key={group.title} className='flex items-center gap-2 text-sm'>
+								<span aria-hidden='true' className='size-3 rounded-sm' style={{ backgroundColor: tierColors[group.title] }} />
+								<span className='font-bold text-gray-900'>{group.title}</span>
+								<span className='ml-auto tabular-nums text-gray-700'>{group.count} · {percent(group.count, data.answered)}%</span>
+							</li>
+						))}
+					</ul>
+				</div>
+			) : <p className='mt-4 text-sm text-gray-600'>No recorded lead scores.</p>}
+		</section>
+	);
+}
+
+function AudienceOverview({ snapshot }: { snapshot: AudienceSnapshot }) {
+	const d = snapshot.distributions;
+	const priority = d.relocation.groups.find(group => group.title === 'Yes');
+	const popularPathway = d.pathway.groups[0];
+	return (
+		<>
+			<div className='mb-4 flex items-start gap-3 rounded-xl border border-lime-300 bg-lime-50 p-4 text-sm leading-relaxed text-lime-950'>
+				<Diamond aria-hidden='true' className='mt-0.5 size-4 shrink-0' />
+				<p><strong>{snapshot.event}</strong><br />Based on {snapshot.submissions} submissions in Baserow. Answer coverage is shown on each chart.</p>
+			</div>
+
+			<div className='mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+				<Metric label='Average lead score' value={snapshot.averageScore === null ? '—' : snapshot.averageScore.toFixed(1)} note={`Out of 100 · ${snapshot.scored} scored submissions`} />
+				<Metric label='Hot lead rate' value={snapshot.scored ? `${percent(snapshot.hot, snapshot.scored)}%` : '—'} note={`${snapshot.hot} of ${snapshot.scored} scored · 70 or higher`} />
+				<Metric label='Countries recorded' value={snapshot.countryCount} note={`${d.country.answered} of ${snapshot.submissions} reported country`} />
+				{snapshot.calls.recorded ? (
+					<Metric label='Call completion' value={`${percent(snapshot.calls.completed, snapshot.calls.recorded)}%`} note={`${snapshot.calls.completed} of ${snapshot.calls.recorded} final call outcomes`} />
+				) : (
+					<Metric label='Considering a move' value={priority ? `${percent(priority.count, d.relocation.answered)}%` : '—'} note='Within 12 months · share of respondents' />
+				)}
+			</div>
+
+			<div className='mb-4 grid gap-4 lg:grid-cols-2'>
+				<TierChart data={snapshot.tiers} />
+				<ChartPanel label='Destination demand' title='Malta programme interest' data={d.pathway} bars />
+			</div>
+
+			<div className='mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3'>
+				<ChartPanel label='Urgency' title='Relocation within 12 months' data={d.relocation} bars />
+				<ChartPanel label='Geography' title='Respondent countries' data={d.country} bars />
+				<ChartPanel label='Residency stage' title='Malta residency status' data={d.residency} />
+				<ChartPanel label='Financial profile' title='Reported annual income' data={d.income} />
+				<ChartPanel label='Life stage' title='Current situation' data={d.situation} />
+				{d.family.answered > 0 && <ChartPanel label='Household' title='Relocating alone or with family' data={d.family} />}
+			</div>
+
+			{snapshot.portraits.length > 0 && (
+				<section className='mt-7' aria-labelledby='audience-portraits'>
+					<h2 id='audience-portraits' className='mb-1 text-lg font-black text-gray-950'>Audience portraits</h2>
+					<p className='mb-4 text-sm text-gray-600'>Each portrait combines answers recorded on the same submissions.</p>
+					<div className='grid gap-4 lg:grid-cols-2'>
+						{snapshot.portraits.map(portrait => (
+							<article key={portrait.title} className={panelClass}>
+								<h3 className='font-black text-gray-950'>{portrait.title}</h3>
+								<p className='mt-1 text-sm text-gray-600'>{portrait.count} submissions · {percent(portrait.count, d.relocation.answered)}% of respondents to the relocation question</p>
+								<dl className='mt-4 divide-y divide-gray-100'>
+									{[
+										{ label: 'Most reported country', data: portrait.country },
+										{ label: 'Most selected programme', data: portrait.pathway },
+										{ label: 'Most reported residency status', data: portrait.residency },
+									].map(({ label, data }) => {
+										const top = data.groups[0];
+										return (
+											<div className='py-2 first:pt-0' key={label}>
+												<dt className='text-xs text-gray-600'>{label}</dt>
+												<dd className='mt-0.5 text-sm font-bold text-gray-950'>{top ? `${top.title} · ${top.count} of ${data.answered} answers` : 'Insufficient responses'}</dd>
+											</div>
+										);
+									})}
+								</dl>
+							</article>
+						))}
+					</div>
+				</section>
+			)}
+
+			{(priority || popularPathway) && (
+				<section className='mt-6 grid gap-4 lg:grid-cols-2' aria-label='Observed signals'>
+					{priority && (
+						<div className='rounded-xl bg-lime-50 p-5 text-lime-950'>
+							<h2 className='font-black'>Near-term demand</h2>
+							<p className='mt-1 text-sm'>{priority.count} of {d.relocation.answered} respondents said they are actively considering a move within 12 months.</p>
+						</div>
+					)}
+					{popularPathway && (
+						<div className='rounded-xl bg-gray-100 p-5 text-gray-950'>
+							<h2 className='font-black'>Leading programme</h2>
+							<p className='mt-1 text-sm'>{popularPathway.title} was selected on {popularPathway.count} of {d.pathway.answered} submissions that answered the programme question.</p>
+						</div>
+					)}
+				</section>
+			)}
+			<p className='mt-5 text-xs leading-relaxed text-gray-600'>Survey breakdowns show categories with at least five responses. Percentages use the answers shown in each chart’s denominator.</p>
+		</>
 	);
 }
