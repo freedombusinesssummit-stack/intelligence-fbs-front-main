@@ -3,9 +3,12 @@ import { allCountries } from 'country-telephone-data';
 type Row = Record<string, unknown>;
 export type Distribution = { answered: number; groups: { title: string; count: number }[] };
 type Field = 'relocation' | 'pathway' | 'residency' | 'country' | 'income' | 'situation' | 'family';
-type Profile = Record<Field, string> & {
+type Profile = Record<Exclude<Field, 'pathway'>, string> & {
+	pathways: string[];
+	incorporation: string[];
 	nationality: string;
-	usStatus: string;
+	usStatus: 'us' | 'non-us' | '';
+	combinedStatusQuestion: boolean;
 	capital: string;
 	score: number | null;
 	call: string;
@@ -19,6 +22,8 @@ export interface AudienceSnapshot {
 	scored: number;
 	hot: number;
 	countryCount: number;
+	statusAnswered: number;
+	statusBasis: 'citizenship' | 'citizenship-or-residency' | 'mixed';
 	calls: { recorded: number; completed: number };
 	tiers: Distribution;
 	distributions: Record<Field, Distribution>;
@@ -34,22 +39,16 @@ for (const country of allCountries) {
 }
 countries.set('united states of america', 'United States');
 
-const knownPathways = [
-	'Malta Permanent Residence Programme (MPRP)',
-	'Malta Start-up Residence Programme',
-	'Malta Real Estate Investment',
-	'Malta Nomad Residence Permit',
-	'Other Malta route — I need guidance',
-];
-
 const fieldQuestions = {
 	relocation: /^are you actively considering relocating within 12 months\b/i,
-	pathway: /^which malta pathway is most relevant to you\b/i,
-	residency: /^what is the status of your malta residency\b/i,
+	pathway: /^(?:which .{1,60} pathway(?: or status)? (?:is most relevant|are you considering)|what (?:residency or citizenship|residency|citizenship) program(?:me)? is appealing to you)/i,
+	incorporation: /^(?:if you would choo?se|which .{0,30}would you choose).{0,45}jurisdiction for incorporation\b/i,
+	residency: /^(?:what is the status of your .{0,55}residency\b|do you have another country residency or citizenship\b)/i,
 	income: /^what is your annual personal income\b/i,
 	capital: /^what is your annual capital\b/i,
 	nationality: /^what is your nationality\b/i,
-	usStatus: /^are you a u\.s\. citizen or resident\b/i,
+	usStatus: /^are you a u\.?s\.? citizen\b(?!\s+or\s+resident)/i,
+	usStatusCombined: /^are you a u\.?s\.? citizen or resident\b/i,
 	situation: /^which best describes your situation\b/i,
 	family: /^(?:will you|are you planning to|do you plan to).{0,30}relocat.{0,30}(?:alone|family)\b/i,
 };
@@ -99,22 +98,41 @@ function financialBand(value: string) {
 	return /^[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?(?:\s*(?:[–—-]|to)\s*[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?|\+)?$/u.test(value) ? value : '';
 }
 
+function optionLabels(entries: [string, unknown][], field: RegExp): string[] {
+	const answer = entries.find(([label, value]) => field.test(label.trim()) && (answerText(value) || Array.isArray(value)))?.[1];
+	const selected = Array.isArray(answer) ? answer : answerText(answer).split(/,\s+(?![^()]*\))/);
+	return [...new Set(selected.map(answerText).filter(label =>
+		label.length >= 2 && label.length <= 110 && !/@|https?:|[\d.+()-]{9,}/i.test(label),
+	))];
+}
+
+function usStatus(value: string): Profile['usStatus'] {
+	const normalized = value.replace(/\./g, '').trim().toLowerCase();
+	if (['us citizen', 'us citizen or resident', 'non-us', 'non-us citizen'].includes(normalized)) {
+		return normalized.startsWith('non') ? 'non-us' : 'us';
+	}
+	return '';
+}
+
 function toProfile(row: Row): Profile {
 	const entries: [string, unknown][] = [
-		...Object.entries(objectValue(row.Answers)).flatMap<[string, unknown]>(([key, value]) => typeof value === 'string'
+		...Object.entries(objectValue(row.Answers)).flatMap<[string, unknown]>(([key, value]) => (typeof value === 'string' || Array.isArray(value))
 			? [[key, value]]
 			: Object.entries(objectValue(value))),
 		...Object.entries(row),
 	];
 	const get = (field: keyof typeof fieldQuestions) => recordedAnswer(entries, fieldQuestions[field]);
 	const score = Number(row.Score);
+	const citizenship = usStatus(get('usStatus'));
 	return {
 		relocation: knownAnswer(get('relocation'), ['Yes', 'Exploring']),
-		pathway: knownAnswer(get('pathway'), knownPathways),
-		residency: knownAnswer(get('residency'), ['Exploring Malta options', 'Not yet', 'Already hold Malta residency', 'Malta application in process']),
+		pathways: optionLabels(entries, fieldQuestions.pathway),
+		incorporation: optionLabels(entries, fieldQuestions.incorporation),
+		residency: optionLabels(entries, fieldQuestions.residency)[0] ?? '',
 		country: reportedCountry(row, entries),
 		nationality: countries.get(get('nationality').toLowerCase()) ?? '',
-		usStatus: knownAnswer(get('usStatus'), ['U.S. citizen or resident', 'Non-U.S. citizen']),
+		usStatus: citizenship || usStatus(get('usStatusCombined')),
+		combinedStatusQuestion: !citizenship && Boolean(usStatus(get('usStatusCombined'))),
 		income: financialBand(get('income')),
 		capital: financialBand(get('capital')),
 		situation: knownAnswer(get('situation'), ['Living as local resident', 'Living as an expat', 'Just traveling, but interested in residency programs']),
@@ -134,6 +152,10 @@ function distribution(values: string[], threshold = 5): Distribution {
 		.filter(group => group.count >= threshold)
 		.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
 	return { answered: values.filter(Boolean).length, groups };
+}
+
+function selectionDistribution(selections: string[][]): Distribution {
+	return { ...distribution(selections.flat()), answered: selections.filter(values => values.length > 0).length };
 }
 
 function tier(score: number): string {
@@ -159,27 +181,37 @@ export function summarizeAudience(
 
 	const profiles = [...rows.values()].map(toProfile);
 	const scores = profiles.map(p => p.score).filter((score): score is number => score !== null);
-	const get = (field: Field, selection = profiles) => distribution(selection.map(profile => profile[field]));
-	const pathway = get('pathway');
-	const portraits = pathway.groups.slice(0, 2).map(({ title, count }) => {
-		const members = profiles.filter(profile => profile.pathway === title);
+	const get = (field: Exclude<Field, 'pathway'>, selection = profiles) => distribution(selection.map(profile => profile[field]));
+	const pathway = selectionDistribution(profiles.map(profile => profile.pathways));
+	const classified = profiles.filter(profile => profile.usStatus);
+	const combined = classified.filter(profile => profile.combinedStatusQuestion).length;
+	const statusBasis = combined === 0 ? 'citizenship' : combined === classified.length ? 'citizenship-or-residency' : 'mixed';
+	const portraits = [
+		{ status: 'us', title: statusBasis === 'citizenship' ? 'U.S. citizens' : 'U.S. citizens or residents' },
+		{ status: 'non-us', title: statusBasis === 'citizenship' ? 'Non-U.S. citizens' : 'Non-U.S. responses' },
+	].flatMap(({ status, title }) => {
+		const members = classified.filter(profile => profile.usStatus === status);
+		if (members.length < 5) return [];
 		const nationality = distribution(members.map(profile => profile.nationality));
 		const capital = distribution(members.map(profile => profile.capital));
+		const programmes = selectionDistribution(members.map(profile => profile.pathways));
+		const incorporation = selectionDistribution(members.map(profile => profile.incorporation));
 		const readiness = distribution(members.map(profile =>
 			profile.relocation === 'Yes' ? 'Considering a move within 12 months' : profile.relocation,
 		));
 		const dimensions = [
+			{ label: 'Programme interest', data: programmes },
+			{ label: 'Incorporation destinations', data: incorporation },
 			{ label: 'Where they are now', data: get('country', members) },
-			nationality.groups.length
-				? { label: 'Reported nationality', data: nationality }
-				: { label: 'Reported U.S. status', data: distribution(members.map(profile => profile.usStatus)) },
 			{ label: 'Relocation readiness', data: readiness },
-			{ label: 'Current Malta residency status', data: get('residency', members) },
 			capital.groups.length
 				? { label: 'Reported annual capital', data: capital }
 				: { label: 'Reported annual personal income', data: get('income', members) },
+			nationality.groups.length
+				? { label: 'Reported nationality', data: nationality }
+				: { label: 'Residency status', data: get('residency', members) },
 		].filter(dimension => dimension.data.groups.length > 0);
-		return { title, count, dimensions };
+		return [{ title, count: members.length, dimensions }];
 	});
 
 	return {
@@ -188,6 +220,8 @@ export function summarizeAudience(
 		averageScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
 		scored: scores.length,
 		hot: scores.filter(score => score >= 70).length,
+		statusAnswered: classified.length,
+		statusBasis,
 		countryCount: new Set(profiles.map(profile => profile.country).filter(Boolean)).size,
 		calls: {
 			recorded: profiles.filter(profile => ['completed', 'failed', 'no answer', 'no-answer', 'voicemail'].includes(profile.call)).length,
