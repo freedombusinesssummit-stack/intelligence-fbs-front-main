@@ -3,7 +3,14 @@ import { allCountries } from 'country-telephone-data';
 type Row = Record<string, unknown>;
 export type Distribution = { answered: number; groups: { title: string; count: number }[] };
 type Field = 'relocation' | 'pathway' | 'residency' | 'country' | 'income' | 'situation' | 'family';
-type Profile = Record<Field, string> & { score: number | null; call: string };
+type Profile = Record<Field, string> & {
+	nationality: string;
+	usStatus: string;
+	capital: string;
+	score: number | null;
+	call: string;
+};
+type PortraitDimension = { label: string; data: Distribution };
 
 export interface AudienceSnapshot {
 	event: string;
@@ -15,7 +22,7 @@ export interface AudienceSnapshot {
 	calls: { recorded: number; completed: number };
 	tiers: Distribution;
 	distributions: Record<Field, Distribution>;
-	portraits: { title: string; count: number; pathway: Distribution; country: Distribution; residency: Distribution }[];
+	portraits: { title: string; count: number; dimensions: PortraitDimension[] }[];
 }
 
 const formatRegion = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -40,6 +47,9 @@ const fieldQuestions = {
 	pathway: /^which malta pathway is most relevant to you\b/i,
 	residency: /^what is the status of your malta residency\b/i,
 	income: /^what is your annual personal income\b/i,
+	capital: /^what is your annual capital\b/i,
+	nationality: /^what is your nationality\b/i,
+	usStatus: /^are you a u\.s\. citizen or resident\b/i,
 	situation: /^which best describes your situation\b/i,
 	family: /^(?:will you|are you planning to|do you plan to).{0,30}relocat.{0,30}(?:alone|family)\b/i,
 };
@@ -85,6 +95,10 @@ function reportedCountry(row: Row, entries: [string, unknown][]): string {
 	return /^full.time in the u\.s\.$/i.test(usResidence) ? 'United States' : '';
 }
 
+function financialBand(value: string) {
+	return /^[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?(?:\s*(?:[–—-]|to)\s*[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?|\+)?$/u.test(value) ? value : '';
+}
+
 function toProfile(row: Row): Profile {
 	const entries: [string, unknown][] = [
 		...Object.entries(objectValue(row.Answers)).flatMap<[string, unknown]>(([key, value]) => typeof value === 'string'
@@ -93,14 +107,16 @@ function toProfile(row: Row): Profile {
 		...Object.entries(row),
 	];
 	const get = (field: keyof typeof fieldQuestions) => recordedAnswer(entries, fieldQuestions[field]);
-	const income = get('income');
 	const score = Number(row.Score);
 	return {
 		relocation: knownAnswer(get('relocation'), ['Yes', 'Exploring']),
 		pathway: knownAnswer(get('pathway'), knownPathways),
 		residency: knownAnswer(get('residency'), ['Exploring Malta options', 'Not yet', 'Already hold Malta residency', 'Malta application in process']),
 		country: reportedCountry(row, entries),
-		income: /^[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?(?:\s*(?:[–—-]|to)\s*[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?|\+)?$/u.test(income) ? income : '',
+		nationality: countries.get(get('nationality').toLowerCase()) ?? '',
+		usStatus: knownAnswer(get('usStatus'), ['U.S. citizen or resident', 'Non-U.S. citizen']),
+		income: financialBand(get('income')),
+		capital: financialBand(get('capital')),
 		situation: knownAnswer(get('situation'), ['Living as local resident', 'Living as an expat', 'Just traveling, but interested in residency programs']),
 		family: knownAnswer(get('family'), ['Alone', 'With family', 'With my family', 'With spouse or partner', 'With children']),
 		score: (typeof row.Score === 'number' || typeof row.Score === 'string' && row.Score.trim() !== '')
@@ -144,18 +160,26 @@ export function summarizeAudience(
 	const profiles = [...rows.values()].map(toProfile);
 	const scores = profiles.map(p => p.score).filter((score): score is number => score !== null);
 	const get = (field: Field, selection = profiles) => distribution(selection.map(profile => profile[field]));
-	const portraits = [
-		{ option: 'Yes', title: 'Actively considering a move within 12 months' },
-		{ option: 'Exploring', title: 'Still exploring relocation' },
-	].flatMap(({ option, title }) => {
-		const members = profiles.filter(profile => profile.relocation === option);
-		return members.length < 5 ? [] : [{
-			title,
-			count: members.length,
-			pathway: get('pathway', members),
-			country: get('country', members),
-			residency: get('residency', members),
-		}];
+	const pathway = get('pathway');
+	const portraits = pathway.groups.slice(0, 2).map(({ title, count }) => {
+		const members = profiles.filter(profile => profile.pathway === title);
+		const nationality = distribution(members.map(profile => profile.nationality));
+		const capital = distribution(members.map(profile => profile.capital));
+		const readiness = distribution(members.map(profile =>
+			profile.relocation === 'Yes' ? 'Considering a move within 12 months' : profile.relocation,
+		));
+		const dimensions = [
+			{ label: 'Where they are now', data: get('country', members) },
+			nationality.groups.length
+				? { label: 'Reported nationality', data: nationality }
+				: { label: 'Reported U.S. status', data: distribution(members.map(profile => profile.usStatus)) },
+			{ label: 'Relocation readiness', data: readiness },
+			{ label: 'Current Malta residency status', data: get('residency', members) },
+			capital.groups.length
+				? { label: 'Reported annual capital', data: capital }
+				: { label: 'Reported annual personal income', data: get('income', members) },
+		].filter(dimension => dimension.data.groups.length > 0);
+		return { title, count, dimensions };
 	});
 
 	return {
@@ -172,7 +196,7 @@ export function summarizeAudience(
 		tiers: distribution(scores.map(tier), 1),
 		distributions: {
 			relocation: get('relocation'),
-			pathway: get('pathway'),
+			pathway,
 			residency: get('residency'),
 			country: get('country'),
 			income: get('income'),
