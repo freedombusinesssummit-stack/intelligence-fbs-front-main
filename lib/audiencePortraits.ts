@@ -74,6 +74,17 @@ function knownAnswer(value: string, options: string[]): string {
 	return options.find(option => option.toLowerCase() === value.toLowerCase()) ?? '';
 }
 
+function reportedCountry(row: Row, entries: [string, unknown][]): string {
+	const direct = answerText(row["Respondent's country"]) || answerText(row.Country);
+	const location = recordedAnswer(entries, /^where are you located now\b/i);
+	for (const candidate of [direct, location, ...location.split(',').reverse().filter(part => part.trim().length > 2)]) {
+		const country = countries.get(candidate.trim().toLowerCase());
+		if (country) return country;
+	}
+	const usResidence = recordedAnswer(entries, /^do you currently live in the u\.s\./i);
+	return /^full.time in the u\.s\.$/i.test(usResidence) ? 'United States' : '';
+}
+
 function toProfile(row: Row): Profile {
 	const entries: [string, unknown][] = [
 		...Object.entries(objectValue(row.Answers)).flatMap<[string, unknown]>(([key, value]) => typeof value === 'string'
@@ -82,14 +93,13 @@ function toProfile(row: Row): Profile {
 		...Object.entries(row),
 	];
 	const get = (field: keyof typeof fieldQuestions) => recordedAnswer(entries, fieldQuestions[field]);
-	const location = answerText(row["Respondent's country"]) || answerText(row.Country);
 	const income = get('income');
 	const score = Number(row.Score);
 	return {
 		relocation: knownAnswer(get('relocation'), ['Yes', 'Exploring']),
 		pathway: knownAnswer(get('pathway'), knownPathways),
 		residency: knownAnswer(get('residency'), ['Exploring Malta options', 'Not yet', 'Already hold Malta residency', 'Malta application in process']),
-		country: countries.get(location.toLowerCase()) ?? '',
+		country: reportedCountry(row, entries),
 		income: /^[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?(?:\s*(?:[–—-]|to)\s*[\p{Sc}]?\s*\d[\d,.]*(?:\s*[kKmM])?|\+)?$/u.test(income) ? income : '',
 		situation: knownAnswer(get('situation'), ['Living as local resident', 'Living as an expat', 'Just traveling, but interested in residency programs']),
 		family: knownAnswer(get('family'), ['Alone', 'With family', 'With my family', 'With spouse or partner', 'With children']),

@@ -169,7 +169,7 @@ function AudienceOverview({ snapshot }: { snapshot: AudienceSnapshot }) {
 			<div className='mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
 				<Metric label='Average lead score' value={snapshot.averageScore === null ? '—' : snapshot.averageScore.toFixed(1)} note={`Out of 100 · ${snapshot.scored} scored submissions`} />
 				<Metric label='Hot lead rate' value={snapshot.scored ? `${percent(snapshot.hot, snapshot.scored)}%` : '—'} note={`${snapshot.hot} of ${snapshot.scored} scored · 70 or higher`} />
-				<Metric label='Countries recorded' value={snapshot.countryCount} note={`${d.country.answered} of ${snapshot.submissions} reported country`} />
+				<Metric label='Countries represented' value={snapshot.countryCount} note={`${d.country.answered} of ${snapshot.submissions} with a country or location answer`} />
 				{snapshot.calls.recorded ? (
 					<Metric label='Call completion' value={`${percent(snapshot.calls.completed, snapshot.calls.recorded)}%`} note={`${snapshot.calls.completed} of ${snapshot.calls.recorded} final call outcomes`} />
 				) : (
@@ -184,7 +184,7 @@ function AudienceOverview({ snapshot }: { snapshot: AudienceSnapshot }) {
 
 			<div className='mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3'>
 				<ChartPanel label='Urgency' title='Relocation within 12 months' data={d.relocation} bars />
-				<ChartPanel label='Geography' title='Respondent countries' data={d.country} bars />
+				<ChartPanel label='Geography' title='Reported countries and locations' data={d.country} bars />
 				<ChartPanel label='Residency stage' title='Malta residency status' data={d.residency} />
 				<ChartPanel label='Financial profile' title='Reported annual income' data={d.income} />
 				<ChartPanel label='Life stage' title='Current situation' data={d.situation} />
