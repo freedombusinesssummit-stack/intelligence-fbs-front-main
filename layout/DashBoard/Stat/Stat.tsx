@@ -15,7 +15,6 @@ export default function Stat({ type = 'default' }: StatProps) {
 	const programFilter      = useLeadStore(s => s.programFilter);
 	const programmeFilter    = useLeadStore(s => s.programmeFilter);
 	const incorporationFilter = useLeadStore(s => s.incorporationFilter);
-	const utmFilter          = useLeadStore(s => s.utmFilter);
 	const formExclude        = useLeadStore(s => s.formExclude);
 	const search             = useLeadStore(s => s.search);
 
@@ -43,10 +42,6 @@ export default function Stat({ type = 'default' }: StatProps) {
 		partnerLeads = partnerLeads.filter(l =>
 			l.incorporation.some(p => norm.includes(normalizeProgram(p))),
 		);
-	}
-
-	if (utmFilter) {
-		partnerLeads = partnerLeads.filter(l => l.utm_source === utmFilter);
 	}
 
 	if (formExclude.length > 0) {

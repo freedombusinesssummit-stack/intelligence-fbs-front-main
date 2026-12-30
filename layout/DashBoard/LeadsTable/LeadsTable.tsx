@@ -10,7 +10,7 @@ import ReactCountryFlag from 'react-country-flag';
 import LeadStatusBadge from '@/components/LeadStatusBadge/LeadStatusBadge';
 import { COLUMN_DEFS } from '@/lib/columns';
 import type { ColumnId } from '@/lib/columns';
-import { getLeadPrograms, normalizeProgram } from '@/lib/leadFilters';
+import { getLeadPrograms, normalizeProgram, programmeLabel } from '@/lib/leadFilters';
 
 /* ================= TIMELINE PARSER ================= */
 
@@ -59,6 +59,8 @@ export type Lead = {
 	utm_medium?: string;
 	utm_campaign?: string;
 	nationality?: string;
+	citizenship?: string;
+	residencyStatus?: string;
 	answers?: Record<string, Record<string, unknown>>;
 };
 
@@ -273,27 +275,24 @@ export function getNationalityCode(nationality: string): string | null {
 
 function renderCell(col: ColumnId, lead: Lead) {
 	switch (col) {
-		case 'name':
+		case 'name': {
+			const country = lead.nationality || (lead.country !== 'Unknown' ? lead.country : '');
+			const flag = country ? getNationalityCode(country) : null;
 			return (
 				<div>
 					<div className='font-semibold text-sm'>{lead.name}</div>
-					{lead.nationality && (
-						<div className='text-[11px] mt-0.5 font-medium text-gray-400 flex items-center gap-1'>
-							{(() => {
-								const code = getNationalityCode(lead.nationality);
-								return code ? (
-									<ReactCountryFlag
-										countryCode={code}
-										svg
-										style={{ width: '12px', height: '12px' }}
-									/>
-								) : null;
-							})()}
-							{lead.nationality}
+					{country && (
+						<div className='text-[11px] mt-0.5 font-medium text-gray-500 flex items-center gap-1'>
+							{flag && <ReactCountryFlag countryCode={flag} svg style={{ width: '12px', height: '12px' }} />}
+							{country}
 						</div>
+					)}
+					{lead.citizenship && lead.citizenship !== country && (
+						<div className='text-[11px] text-gray-500'>{lead.citizenship}</div>
 					)}
 				</div>
 			);
+		}
 		case 'tier':
 			return (
 				<div className='pt-0.5'>
@@ -319,9 +318,9 @@ function renderCell(col: ColumnId, lead: Lead) {
 			return lead.programme && lead.programme !== '—' ? (
 				<span
 					className='block text-[13px] leading-tight wrap-break-word'
-					title={lead.programme}
+					title={programmeLabel(lead.programme)}
 				>
-					{lead.programme}
+					{programmeLabel(lead.programme)}
 				</span>
 			) : (
 				<span className='text-gray-300'>—</span>
@@ -360,18 +359,14 @@ function renderCell(col: ColumnId, lead: Lead) {
 			);
 		case 'timeline': {
 			const tl = parseTimeline(lead.timeline);
-			if (tl) {
-				return (
-					<div className='leading-tight'>
-						<div className='text-[13px] text-gray-600 truncate'>{tl.top}</div>
-						<div className='text-[11px] text-gray-400 truncate'>{tl.bottom}</div>
-					</div>
-				);
-			}
 			return (
-				<span className='truncate max-w-50 block text-[13px] text-gray-600' title={lead.timeline}>
-					{lead.timeline}
-				</span>
+				<div className='leading-tight'>
+					<div className='text-[13px] text-gray-600' title={lead.timeline}>{tl?.top ?? lead.timeline}</div>
+					{tl && <div className='text-[11px] text-gray-500'>{tl.bottom}</div>}
+					{lead.residencyStatus && (
+						<div className='mt-0.5 text-[11px] text-gray-500'>Residency status: {lead.residencyStatus}</div>
+					)}
+				</div>
 			);
 		}
 		case 'status':
@@ -414,7 +409,6 @@ const LeadsTable = () => {
 	const programFilter = useLeadStore(s => s.programFilter);
 	const programmeFilter = useLeadStore(s => s.programmeFilter);
 	const incorporationFilter = useLeadStore(s => s.incorporationFilter);
-	const utmFilter = useLeadStore(s => s.utmFilter);
 	const formExclude = useLeadStore(s => s.formExclude);
 
 	const [activeLead, setActiveLead] = useState<Lead | null>(null);
@@ -454,10 +448,6 @@ const LeadsTable = () => {
 				normalizedFilter.includes(normalizeProgram(p)),
 			),
 		);
-	}
-
-	if (utmFilter) {
-		filteredLeads = filteredLeads.filter(lead => lead.utm_source === utmFilter);
 	}
 
 	if (formExclude.length > 0) {

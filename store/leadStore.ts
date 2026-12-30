@@ -56,9 +56,6 @@ type LeadState = {
 	incorporationFilter: string[] | null;
 	setIncorporationFilter: (v: string[] | null) => void;
 
-	utmFilter: string | null;
-	setUtmFilter: (v: string | null) => void;
-
 	// Opt-out model: all forms are included by default, this lists the ones the user
 	// unchecked. Keeps newly-appearing forms included automatically without extra wiring.
 	formExclude: string[];
@@ -108,9 +105,9 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 		set({ visibleColumns: DEFAULT_VISIBLE_COLUMNS });
 	},
 
-	programFilter: storageGet<string[]>('fbs_pf'),
+	programFilter: storageGet<string[]>('fbs_residency_programmes_v2'),
 	setProgramFilter: v => {
-		storageSet('fbs_pf', v);
+		storageSet('fbs_residency_programmes_v2', v);
 		set({ programFilter: v });
 	},
 
@@ -124,12 +121,6 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	setIncorporationFilter: v => {
 		storageSet('fbs_incf', v);
 		set({ incorporationFilter: v });
-	},
-
-	utmFilter: storageGet<string>('fbs_uf'),
-	setUtmFilter: v => {
-		storageSet('fbs_uf', v);
-		set({ utmFilter: v });
 	},
 
 	formExclude: storageGet<string[]>('fbs_form_exclude') ?? [],

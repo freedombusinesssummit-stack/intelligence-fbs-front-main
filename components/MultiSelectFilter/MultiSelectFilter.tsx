@@ -26,7 +26,7 @@ export default function MultiSelectFilter({ label, icon: Icon = Globe, options, 
 		return () => document.removeEventListener('mousedown', handler);
 	}, []);
 
-	if (options.length === 0) return null;
+	if (options.length === 0 && selected.length === 0) return null;
 
 	function toggle(opt: string) {
 		const next = selected.includes(opt)
