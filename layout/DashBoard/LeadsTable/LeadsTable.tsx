@@ -277,18 +277,17 @@ function renderCell(col: ColumnId, lead: Lead) {
 	switch (col) {
 		case 'name': {
 			const country = lead.nationality || (lead.country !== 'Unknown' ? lead.country : '');
-			const flag = country ? getNationalityCode(country) : null;
+			const fallback = /^u\.?s\.? citizen$/i.test(lead.citizenship ?? '') ? 'US' : lead.citizenship;
+			const label = country || fallback;
+			const flag = label ? getNationalityCode(label) : null;
 			return (
 				<div>
 					<div className='font-semibold text-sm'>{lead.name}</div>
-					{country && (
+					{label && (
 						<div className='text-[11px] mt-0.5 font-medium text-gray-500 flex items-center gap-1'>
 							{flag && <ReactCountryFlag countryCode={flag} svg style={{ width: '12px', height: '12px' }} />}
-							{country}
+							{flag === 'US' ? 'US' : label}
 						</div>
-					)}
-					{lead.citizenship && lead.citizenship !== country && (
-						<div className='text-[11px] text-gray-500'>{lead.citizenship}</div>
 					)}
 				</div>
 			);
@@ -355,17 +354,17 @@ function renderCell(col: ColumnId, lead: Lead) {
 					))}
 				</div>
 			) : (
-				<span className='text-gray-300'>—</span>
+				<span className={lead.residencyStatus ? 'text-[13px]' : 'text-gray-300'}>
+					{lead.residencyStatus || '—'}
+				</span>
 			);
 		case 'timeline': {
 			const tl = parseTimeline(lead.timeline);
+			const duration = (tl?.top ?? lead.timeline).replace(/^within\s+(?=\d)/i, '');
 			return (
 				<div className='leading-tight'>
-					<div className='text-[13px] text-gray-600' title={lead.timeline}>{tl?.top ?? lead.timeline}</div>
+					<div className='text-[13px] text-gray-600' title={lead.timeline}>{duration}</div>
 					{tl && <div className='text-[11px] text-gray-500'>{tl.bottom}</div>}
-					{lead.residencyStatus && (
-						<div className='mt-0.5 text-[11px] text-gray-500'>Residency status: {lead.residencyStatus}</div>
-					)}
 				</div>
 			);
 		}
