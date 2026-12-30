@@ -4,10 +4,14 @@
 //
 // Example:
 // export const FORM_NAMES: Record<string, string> = {
+
 // 	xX4jrr: 'Malta Summit 2026',
 // };
 
+export const LIBERTY_FORM_ID = 'zEej5M';
+
 export const FORM_NAMES: Record<string, string> = {
+	[LIBERTY_FORM_ID]: 'Liberty · Italy or Portugal?',
 	'0QYd09': 'Freedom Business Summit 2026: Malta Event Edition 🇲🇹',
 	xX4jrr: 'Freedom Business Summit 2026: USA Edition 🇺🇸',
 	lbGzdv: 'SJF - Portugal Live Workshop',

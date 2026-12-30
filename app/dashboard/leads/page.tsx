@@ -12,6 +12,7 @@ export default function LeadFeedPage() {
 	const {
 		fetchLeads,
 		loading: leadsLoading,
+		leadError,
 		setPartnerFormIds,
 		setPartnerForms,
 	} = useLeadStore();
@@ -23,10 +24,8 @@ export default function LeadFeedPage() {
 	}, []);
 
 	useEffect(() => {
-		if (forms.length > 0) {
-			setPartnerFormIds(forms.map(f => f.form_id));
-			setPartnerForms(forms);
-		}
+		setPartnerFormIds(forms.map(f => f.form_id));
+		setPartnerForms(forms);
 		fetchLeads();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [forms]);
@@ -36,6 +35,9 @@ export default function LeadFeedPage() {
 	return (
 		<div>
 			<TopBar />
+			{leadError && (
+				<p role="alert" className="px-4 py-2 text-sm text-red-700">{leadError}</p>
+			)}
 			<Stat />
 			<LeadsTable />
 		</div>
