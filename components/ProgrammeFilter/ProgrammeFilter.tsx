@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useLeadStore } from '@/store/leadStore';
-import { applyFormExclude, uniqueSorted } from '@/lib/leadFilters';
+import { applyFormExclude, programmeLabel, uniqueSorted } from '@/lib/leadFilters';
 import MultiSelectFilter from '@/components/MultiSelectFilter/MultiSelectFilter';
 import { Briefcase } from 'lucide-react';
 
@@ -22,6 +22,7 @@ export default function ProgrammeFilter() {
 			label='Programme'
 			icon={Briefcase}
 			options={options}
+			labels={Object.fromEntries(options.map(option => [option, programmeLabel(option)]))}
 			selected={programmeFilter}
 			onChange={setProgrammeFilter}
 		/>

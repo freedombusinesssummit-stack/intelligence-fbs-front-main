@@ -2,18 +2,18 @@
 
 import { exportLeadsToXLSX } from '@/lib/exportLeadsToXLSX';
 import { useLeadStore } from '@/store/leadStore';
-import { getLeadPrograms, normalizeProgram } from '@/lib/leadFilters';
+import { applyFormExclude, getLeadPrograms, normalizeProgram } from '@/lib/leadFilters';
 import { useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 
 export default function ExportButton() {
 	const leads              = useLeadStore(s => s.leads);
+	const formExclude        = useLeadStore(s => s.formExclude);
 	const filter             = useLeadStore(s => s.filter);
 	const partnerFormIds     = useLeadStore(s => s.partnerFormIds);
 	const programFilter      = useLeadStore(s => s.programFilter);
 	const programmeFilter    = useLeadStore(s => s.programmeFilter);
 	const incorporationFilter = useLeadStore(s => s.incorporationFilter);
-	const utmFilter          = useLeadStore(s => s.utmFilter);
 	const search             = useLeadStore(s => s.search);
 	const [loading, setLoading] = useState(false);
 
@@ -21,6 +21,8 @@ export default function ExportButton() {
 		let filtered = partnerFormIds && partnerFormIds.length > 0
 			? leads.filter(l => l.formId && partnerFormIds.includes(l.formId))
 			: leads;
+
+		filtered = applyFormExclude(filtered, formExclude);
 
 		if (filter !== 'ALL') {
 			filtered = filtered.filter(l => l.tier === filter);
@@ -45,10 +47,6 @@ export default function ExportButton() {
 			filtered = filtered.filter(l =>
 				l.incorporation.some(p => norm.includes(normalizeProgram(p))),
 			);
-		}
-
-		if (utmFilter) {
-			filtered = filtered.filter(l => l.utm_source === utmFilter);
 		}
 
 		if (search.trim()) {

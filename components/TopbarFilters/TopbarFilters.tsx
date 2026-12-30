@@ -7,13 +7,13 @@ export default function TopBarFilters() {
 	const setFilter = useLeadStore(state => state.setFilter);
 
 	const base =
-		'px-3 py-1 text-xs rounded-md flex items-center gap-1 transition';
-	const active = 'bg-black text-white';
+		'h-[30px] border whitespace-nowrap px-3 text-xs rounded-md flex items-center gap-1 transition-colors';
+	const active = 'border-black bg-black text-white';
 	const inactive =
-		'cursor-pointer border border-gray-200 bg-white text-gray-700 hover:bg-gray-100';
+		'cursor-pointer border-gray-200 bg-white text-gray-700 hover:bg-gray-100';
 
 	return (
-		<div className='flex items-center gap-1'>
+		<div className='flex shrink-0 items-center gap-1'>
 			<button
 				onClick={() => setFilter('ALL')}
 				className={`${base} ${filter === 'ALL' ? active : inactive}`}

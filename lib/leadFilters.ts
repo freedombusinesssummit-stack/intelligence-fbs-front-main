@@ -8,14 +8,21 @@ export function applyFormExclude(leads: Lead[], formExclude: string[]): Lead[] {
 }
 
 export function getLeadPrograms(lead: Lead): string[] {
-	if (lead.programs && lead.programs.length > 0) return lead.programs;
-	if (lead.program && lead.program !== '—') return [lead.program];
-	return [];
+	return lead.residency;
 }
 
 export function getLeadProgram(lead: Lead): string | null {
 	const ps = getLeadPrograms(lead);
 	return ps[0] ?? null;
+}
+
+export function programmeLabel(value: string): string {
+	switch (value.trim().toLowerCase()) {
+		case 'italy': return '🇮🇹 Italy';
+		case 'portugal': return '🇵🇹 Portugal';
+		case 'comparing both': return '🇮🇹 Italy / 🇵🇹 Portugal';
+		default: return value;
+	}
 }
 
 // Canonical aliases: maps normalized location name → canonical key

@@ -94,7 +94,9 @@ function findEntry(entries: [string, unknown][], test: (key: string) => boolean)
 export function mapLeads(raw: Record<string, unknown>[]): Lead[] {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	return (raw as any[]).map(item => {
-		const entries = allEntries(item['Answers']);
+		const entries = [...allEntries(item['Answers']), ...Object.entries(item)];
+		const citizenship = findEntry(entries, key => /^are you a u\.?s\.? citizen\b/.test(key.trim()));
+		const residencyStatus = findEntry(entries, key => /status of (your )?.*residency/.test(key));
 
 		/* ---------------- PROGRAMME / RESIDENCY ---------------- */
 		// Primary: "What residency or citizenship program is appealing to you the most?"
@@ -108,9 +110,7 @@ export function mapLeads(raw: Record<string, unknown>[]): Lead[] {
 		// Alternative: "What residency program is appealing to you the most" (NO "or citizenship")
 		const altRaw =
 			(findEntry(entries, k => k.includes('residency program is appealing') && !k.includes('or citizenship')) as string | undefined)
-			|| (item['What residency program is appealing to you the most'] as string | undefined)
-			// Fallback (no match above): "What is the status of your <X> residency?" (e.g. Malta funnel)
-			|| findEntry(entries, k => /status of (your )?.*residency/.test(k));
+			|| (item['What residency program is appealing to you the most'] as string | undefined);
 
 		const programme = primary?.trim() || '—';
 		const residency = altRaw ? altRaw.split(',').map((s: string) => s.trim()).filter(Boolean) : [];
@@ -134,14 +134,17 @@ export function mapLeads(raw: Record<string, unknown>[]): Lead[] {
 			...item,
 
 			id: item.id,
+			citizenship,
+			residencyStatus,
 
 			name: item['Name'] || 'No name',
 			email: item['Email'] || '',
 			phone: item['Phone number'] || '',
 			country:
 				item["Respondent's country"] ||
-				item['What is your nationality'] ||
+				item.Country ||
 				item.country ||
+				findEntry(entries, key => key.includes('where are you located now')) ||
 				'Unknown',
 			callId: item['Vapi Call ID'],
 			formId: item['Form ID'] || undefined,
@@ -196,32 +199,9 @@ export function mapLeads(raw: Record<string, unknown>[]): Lead[] {
 
 			/* ---------------- NATIONALITY ---------------- */
 			nationality: (() => {
-				const direct = item['What is your nationality'] ?? item['What is your nationality 🌏 ?'];
-				if (direct != null) return normalizeNationality(String(direct));
-
-				const rawAnswers = item['Answers'];
-				const answers = rawAnswers
-					? typeof rawAnswers === 'string' ? (() => { try { return JSON.parse(rawAnswers); } catch { return null; } })() : rawAnswers
-					: null;
-
-				if (answers && typeof answers === 'object') {
-					// eslint-disable-next-line @typescript-eslint/no-explicit-any
-					const a = answers as any;
-					const personal = a['personal'];
-					if (personal && typeof personal === 'object') {
-						const nat = personal['What is your nationality 🌏 ?'] ?? personal['What is your nationality'];
-						if (nat != null) return normalizeNationality(String(nat));
-						const loc = personal['Where are you located now 🌏 ?'] ?? personal['Where are you located now'];
-						if (loc != null) return normalizeNationality(String(loc));
-					}
-					// fallback: search all sections
-					for (const section of Object.values(a)) {
-						if (!section || typeof section !== 'object') continue;
-						// eslint-disable-next-line @typescript-eslint/no-explicit-any
-						const s = section as any;
-						const loc = s['Where are you located now 🌏 ?'] ?? s['Where are you located now'];
-						if (loc != null) return normalizeNationality(String(loc));
-					}
+				const nationality = findEntry(entries, key => key.trim().startsWith('what is your nationality'));
+				if (nationality && nationality.trim() !== '—' && nationality.trim() !== '-') {
+					return normalizeNationality(nationality);
 				}
 				return undefined;
 			})(),
