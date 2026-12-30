@@ -520,7 +520,7 @@ const LeadsTable = () => {
 					<div
 						key={lead.id}
 						onClick={() => setActiveLead(lead)}
-						className={`grid items-start gap-x-2 px-4 py-3 border-b border-gray-300 text-sm cursor-pointer transition-colors border-l-3 ${
+						className={`grid items-baseline gap-x-2 px-4 py-3 border-b border-gray-300 text-sm cursor-pointer transition-colors border-l-3 ${
 							activeLead?.id === lead.id
 								? 'bg-gray-950/[0.04]'
 								: 'border-l-transparent hover:bg-gray-50'
