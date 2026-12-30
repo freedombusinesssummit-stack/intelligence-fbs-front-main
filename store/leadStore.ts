@@ -3,8 +3,17 @@ import { mapLeads } from '@/lib/mapLeads';
 import { Lead } from '@/layout/DashBoard/LeadsTable/LeadsTable';
 import { ColumnId, DEFAULT_VISIBLE_COLUMNS } from '@/lib/columns';
 import { storageGet, storageSet } from '@/lib/storage';
-import { FORM_NAMES } from '@/lib/formNames';
-import type { PartnerForm } from '@/store/useUserStore';
+import { FORM_NAMES, LIBERTY_FORM_ID } from '@/lib/formNames';
+import { supabase } from '@/lib/supabaseClient';
+import { useUserStore, type PartnerForm } from '@/store/useUserStore';
+
+const LEADS_API = 'https://intelligence-fbs-production-2b6f.up.railway.app/api/leads';
+
+async function libertyAuthorization() {
+	const { data: { session } } = await supabase.auth.getSession();
+	if (!session?.access_token) throw new Error('Sign in to view Liberty leads.');
+	return { Authorization: `Bearer ${session.access_token}` };
+}
 
 type SortField =
 	| 'name'
@@ -22,6 +31,7 @@ type LeadState = {
 	leads: Lead[];
 	demoLeads: Lead[];
 	loading: boolean;
+	leadError: string | null;
 	lastUpdated: number | null;
 	search: string;
 	setSearch: (value: string) => void;
@@ -71,6 +81,7 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	leads: [],
 	demoLeads: [],
 	loading: false,
+	leadError: null,
 	lastUpdated: null,
 	filter: 'ALL',
 
@@ -168,7 +179,11 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 	partnerFormIds: null,
 	setPartnerFormIds: ids => set({ partnerFormIds: ids }),
 	partnerForms: null,
-	setPartnerForms: forms => set({ partnerForms: forms }),
+	setPartnerForms: forms => set(state => ({
+		partnerForms: forms,
+		leads: state.leads.filter(lead => lead.formId !== LIBERTY_FORM_ID ||
+			forms.some(form => form.form_id === LIBERTY_FORM_ID)),
+	})),
 
 	setSort: field => {
 		const { sortField, sortOrder } = get();
@@ -188,31 +203,45 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 			partnerFormIds?.map(id => ({ form_id: id, utm_content: '' }));
 
 		if (!forms || forms.length === 0) {
-			set({ leads: [], lastUpdated: Date.now() });
+			set({ leads: [], loading: false, leadError: null, lastUpdated: Date.now() });
 			return;
 		}
 
-		set({ loading: true });
+		set({ loading: true, leadError: null });
+		const viewerId = useUserStore.getState().user?.id;
+		const isCurrent = () => get().partnerForms === partnerForms &&
+			get().partnerFormIds === partnerFormIds && useUserStore.getState().user?.id === viewerId;
 
 		try {
-			const results = await Promise.all(
-				forms.map(({ form_id, utm_content }) => {
-					const url = utm_content
-						? `https://intelligence-fbs-production-2b6f.up.railway.app/api/leads/form/${form_id}?utm_content=${encodeURIComponent(utm_content)}`
-						: `https://intelligence-fbs-production-2b6f.up.railway.app/api/leads/form/${form_id}`;
-					return fetch(url).then(r => r.json());
+			const results = await Promise.allSettled(
+				forms.map(async ({ form_id, utm_content }) => {
+					const url = `${LEADS_API}/form/${encodeURIComponent(form_id)}`;
+					if (form_id === LIBERTY_FORM_ID) {
+						const response = await fetch(url, { headers: await libertyAuthorization() });
+						if (!response.ok) throw new Error('Liberty leads are unavailable.');
+						const rows: Record<string, unknown>[] = await response.json();
+						// Baserow row IDs are local to a table. Reserve the negative IDs for Liberty.
+						return rows.map(row => ({ ...row, id: -Number(row.id), country: row.Country }));
+					}
+
+					const query = utm_content ? `?utm_content=${encodeURIComponent(utm_content)}` : '';
+					const response = await fetch(url + query);
+					if (!response.ok) throw new Error('Leads are unavailable.');
+					return response.json() as Promise<Record<string, unknown>[]>;
 				}),
 			);
 
-			const mapped = mapLeads(results.flat());
-			set({ leads: mapped, lastUpdated: Date.now() });
+			if (!isCurrent()) return;
+			const mapped = mapLeads(results.flatMap(result => result.status === 'fulfilled' ? result.value : []));
+			const leadError = results.some(result => result.status === 'rejected') ? 'Some leads could not be loaded.' : null;
+			set({ leads: mapped, leadError, lastUpdated: Date.now() });
 
 			const formIds = Array.from(
 				new Set(mapped.map(l => l.formId).filter((id): id is string => !!id)),
 			);
 			get().fetchFormNames(formIds);
 		} finally {
-			set({ loading: false });
+			if (isCurrent()) set({ loading: false });
 		}
 	},
 
@@ -240,18 +269,22 @@ export const useLeadStore = create<LeadState>((set, get) => ({
 		}));
 
 		try {
-			await fetch(
-				`https://intelligence-fbs-production-2b6f.up.railway.app/api/leads/${id}/status`,
-				{
-					method: 'PATCH',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ status }),
-				},
-			);
+			const isLiberty = id < 0;
+			const headers = {
+				'Content-Type': 'application/json',
+				...(isLiberty ? await libertyAuthorization() : {}),
+			};
+			const path = isLiberty ? `/form/${LIBERTY_FORM_ID}/${-id}/status` : `/${id}/status`;
+			const response = await fetch(LEADS_API + path, {
+				method: 'PATCH',
+				headers,
+				body: JSON.stringify({ status }),
+			});
+			if (!response.ok) throw new Error('Lead status could not be saved.');
 		} catch (e) {
 			console.error('❌ Failed to update status in DB', e);
 			get().fetchLeads();
-			get().fetchLeadsDemo();
+			if (id >= 0) get().fetchLeadsDemo();
 		}
 	},
 }));
